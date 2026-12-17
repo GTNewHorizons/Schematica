@@ -9,13 +9,8 @@ import com.github.lunatrius.schematica.reference.Reference;
 import cpw.mods.fml.common.FMLCommonHandler;
 import cpw.mods.fml.common.Loader;
 import cpw.mods.fml.common.ModContainer;
-import cpw.mods.fml.common.versioning.VersionParser;
-import cpw.mods.fml.common.versioning.VersionRange;
 
 public class ForgeMultipart {
-
-    private static final String MOD_ID = "ForgeMultipart";
-    private static final VersionRange SUPPORTED_VERSIONS = VersionParser.parseRange("[2.0.1,)");
 
     private static boolean enabled = false;
     private static boolean client = false;
@@ -26,16 +21,15 @@ public class ForgeMultipart {
             .getSide()
             .isClient();
 
-        if (enabled) {
+        if (!enabled) {
             final ModContainer container = Loader.instance()
                 .getIndexedModList()
-                .get(MOD_ID);
-            if (!SUPPORTED_VERSIONS.containsVersion(container.getProcessedVersion())) {
+                .get(Mods.FORGE_MULTIPART_ID);
+            if (container != null) {
                 Reference.logger.warn(
                     "Unsupported ForgeMultipart version {} (need {}), disabling FMP integration.",
                     container.getVersion(),
-                    SUPPORTED_VERSIONS);
-                enabled = false;
+                    Mods.FORGE_MULTIPART_VERSIONS);
             }
         }
     }

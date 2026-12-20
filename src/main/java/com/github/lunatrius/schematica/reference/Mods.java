@@ -26,6 +26,9 @@ public final class Mods {
     private Mods() {}
 
     private static boolean isLoaded(String modId, VersionRange versions) {
+        if (!Loader.isModLoaded(modId)) {
+            return false;
+        }
         final ModContainer container = Loader.instance()
             .getIndexedModList()
             .get(modId);

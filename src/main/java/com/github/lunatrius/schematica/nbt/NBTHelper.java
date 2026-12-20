@@ -26,7 +26,9 @@ public class NBTHelper {
         for (int i = 0; i < tagList.tagCount(); i++) {
             final NBTTagCompound tileEntityCompound = tagList.getCompoundTagAt(i);
             final TileEntity tileEntity = readTileEntityFromCompound(tileEntityCompound);
-            tileEntities.add(tileEntity);
+            if (tileEntity != null) {
+                tileEntities.add(tileEntity);
+            }
         }
 
         return tileEntities;

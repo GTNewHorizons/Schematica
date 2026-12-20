@@ -21,7 +21,7 @@ public class ForgeMultipart {
             .getSide()
             .isClient();
 
-        if (!enabled) {
+        if (!enabled && Loader.isModLoaded(Mods.FORGE_MULTIPART_ID)) {
             final ModContainer container = Loader.instance()
                 .getIndexedModList()
                 .get(Mods.FORGE_MULTIPART_ID);

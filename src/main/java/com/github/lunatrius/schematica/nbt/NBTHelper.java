@@ -26,7 +26,9 @@ public class NBTHelper {
         for (int i = 0; i < tagList.tagCount(); i++) {
             final NBTTagCompound tileEntityCompound = tagList.getCompoundTagAt(i);
             final TileEntity tileEntity = readTileEntityFromCompound(tileEntityCompound);
-            tileEntities.add(tileEntity);
+            if (tileEntity != null) {
+                tileEntities.add(tileEntity);
+            }
         }
 
         return tileEntities;
@@ -104,7 +106,7 @@ public class NBTHelper {
 
         try {
             NBTTagCompound tileEntityCompound = writeTileEntityToCompound(tileEntity);
-            tileEntity = readTileEntityFromCompound(tileEntityCompound);
+            tileEntity = readTileEntityForSave(tileEntityCompound);
             if (tileEntity == null) {
                 return null;
             }
@@ -157,6 +159,16 @@ public class NBTHelper {
         if (tileEntityCompound.getString("id")
             .equals("savedMultipart")) {
             return ForgeMultipart.createFromNBT(tileEntityCompound);
+        }
+
+        return TileEntity.createAndLoadEntity(tileEntityCompound);
+    }
+
+    // Reloaded tiles are only serialized into the saved schematic, so multiparts use FMP's server reconstruction.
+    private static TileEntity readTileEntityForSave(final NBTTagCompound tileEntityCompound) {
+        if (tileEntityCompound.getString("id")
+            .equals("savedMultipart")) {
+            return ForgeMultipart.createFromNBT(tileEntityCompound, false);
         }
 
         return TileEntity.createAndLoadEntity(tileEntityCompound);

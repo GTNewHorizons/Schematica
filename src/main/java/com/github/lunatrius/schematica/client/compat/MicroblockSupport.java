@@ -35,7 +35,6 @@ import codechicken.multipart.BlockMultipart;
 import codechicken.multipart.TMultiPart;
 import codechicken.multipart.TSlottedPart;
 import codechicken.multipart.TileMultipart;
-import scala.collection.Iterator;
 
 public final class MicroblockSupport {
 
@@ -293,12 +292,9 @@ public final class MicroblockSupport {
 
         private Click tryBlockFaces(Block block, int bx, int by, int bz, ForgeDirection face) {
             if (world.getTileEntity(bx, by, bz) instanceof TileMultipart multipart) {
-                final Iterator<TMultiPart> parts = multipart.partList()
-                    .iterator();
                 final Vector3 origin = new Vector3(bx, by, bz);
-                while (parts.hasNext()) {
-                    for (IndexedCuboid6 box : parts.next()
-                        .getSubParts()) {
+                for (TMultiPart part : multipart.jPartList()) {
+                    for (IndexedCuboid6 box : part.getSubParts()) {
                         final Click click = tryBounds(
                             bx,
                             by,
@@ -541,10 +537,7 @@ public final class MicroblockSupport {
     private static <T extends TMultiPart> List<T> getParts(TileEntity tile, Class<T> type) {
         final List<T> parts = new ArrayList<>();
         if (tile instanceof TileMultipart multipart) {
-            final Iterator<TMultiPart> iterator = multipart.partList()
-                .iterator();
-            while (iterator.hasNext()) {
-                final TMultiPart part = iterator.next();
+            for (TMultiPart part : multipart.jPartList()) {
                 if (type.isInstance(part)) {
                     parts.add(type.cast(part));
                 }

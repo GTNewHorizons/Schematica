@@ -9,7 +9,10 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.lunatrius.core.util.vector.Vector3i;
+import com.github.lunatrius.schematica.FileFilterSchematic;
 import com.github.lunatrius.schematica.Schematica;
+import com.github.lunatrius.schematica.handler.QueueTickHandler;
+import com.github.lunatrius.schematica.network.transfer.SchematicTransfer;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.reference.Reference;
 
@@ -52,6 +55,15 @@ public class CommandSchematicaSave extends CommandSchematicaBase {
             filename = String.format("%s.schematic", name);
         } catch (NumberFormatException exception) {
             throw new WrongUsageException(getCommandUsage(sender));
+        }
+
+        final boolean isSupportedSize = SchematicTransfer.isSupportedSize(
+            Math.abs((long) to.x - from.x) + 1,
+            Math.abs((long) to.y - from.y) + 1,
+            Math.abs((long) to.z - from.z) + 1);
+        if (!isSupportedSize || !FileFilterSchematic.isValidFileName(name)
+            || QueueTickHandler.INSTANCE.isSaving(player)) {
+            throw new CommandException(Names.Command.Save.Message.SAVE_FAILED, name);
         }
 
         Reference.logger.debug("Saving schematic from {} to {} to {}", from, to, filename);

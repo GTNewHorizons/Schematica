@@ -27,6 +27,9 @@ public class SchematicTransfer {
         }
     }
 
+    // 512x256x512 blocks, which take about 400 MiB in memory
+    private static final long MAX_CHUNKS = 16384;
+
     public final ISchematic schematic;
     public final String name;
 
@@ -50,6 +53,24 @@ public class SchematicTransfer {
         this.width = schematic.getWidth();
         this.height = schematic.getHeight();
         this.length = schematic.getLength();
+    }
+
+    /**
+     * Checks that a schematic is not empty and that it can be sent in a reasonable number of chunks.
+     */
+    public static boolean isSupportedSize(final long width, final long height, final long length) {
+        if (width <= 0 || width > Short.MAX_VALUE
+            || height <= 0
+            || height > Short.MAX_VALUE
+            || length <= 0
+            || length > Short.MAX_VALUE) {
+            return false;
+        }
+
+        final long chunksX = (width - 1) / Constants.SchematicChunk.WIDTH + 1;
+        final long chunksY = (height - 1) / Constants.SchematicChunk.HEIGHT + 1;
+        final long chunksZ = (length - 1) / Constants.SchematicChunk.LENGTH + 1;
+        return chunksX * chunksY * chunksZ <= MAX_CHUNKS;
     }
 
     public boolean confirmChunk(final int chunkX, final int chunkY, final int chunkZ) {

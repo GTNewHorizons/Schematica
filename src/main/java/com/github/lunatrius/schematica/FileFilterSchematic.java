@@ -4,6 +4,10 @@ import java.io.File;
 import java.io.FileFilter;
 import java.util.Locale;
 
+import net.minecraft.util.ChatAllowedCharacters;
+
+import org.apache.commons.lang3.StringUtils;
+
 import com.github.lunatrius.schematica.util.FileUtils;
 
 public class FileFilterSchematic implements FileFilter {
@@ -47,6 +51,28 @@ public class FileFilterSchematic implements FileFilter {
             return filename.substring(0, filename.length() - EXTENSION_SCHEMATIC.length());
         }
         return filename;
+    }
+
+    public static boolean isValidFileName(String name) {
+        // Despite its name, this array lists the characters that file names cannot contain
+        return StringUtils.containsNone(name, ChatAllowedCharacters.allowedCharacters);
+    }
+
+    /**
+     * Returns an unused {@code .schematic} file directly inside {@code directory}.
+     * Characters that file names cannot contain are replaced with underscores, and a number is added to a taken name.
+     */
+    public static File createUniqueFile(File directory, String name) {
+        String baseName = stripExtension(name);
+        for (char invalid : ChatAllowedCharacters.allowedCharacters) {
+            baseName = baseName.replace(invalid, '_');
+        }
+
+        File file = new File(directory, baseName + EXTENSION_SCHEMATIC);
+        for (int i = 1; file.exists(); i++) {
+            file = new File(directory, baseName + " (" + i + ")" + EXTENSION_SCHEMATIC);
+        }
+        return file;
     }
 
     /**

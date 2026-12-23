@@ -6,6 +6,7 @@ import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.lunatrius.schematica.api.ISchematic;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
+import com.github.lunatrius.schematica.network.transfer.SchematicTransfer;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.world.storage.Schematic;
 
@@ -61,19 +62,24 @@ public class MessageDownloadBegin implements IMessage, IMessageHandler<MessageDo
 
     @Override
     public IMessage onMessage(MessageDownloadBegin message, MessageContext ctx) {
+        DownloadHandler.INSTANCE.schematic = null;
         if (DownloadHandler.INSTANCE.serverProtocolVersion != DownloadHandler.PROTOCOL_VERSION) {
-            DownloadHandler.INSTANCE.schematic = null;
-            final Minecraft minecraft = Minecraft.getMinecraft();
-            final String messageKey = Names.Command.Download.Message.DOWNLOAD_SERVER_REQUIRES_UPDATE;
-            minecraft.func_152344_a(
-                () -> minecraft.ingameGUI.getChatGUI()
-                    .printChatMessageWithOptionalDeletion(
-                        new ChatComponentTranslation(messageKey),
-                        messageKey.hashCode()));
+            printMessage(Names.Command.Download.Message.DOWNLOAD_SERVER_REQUIRES_UPDATE);
+            return null;
+        }
+        if (!SchematicTransfer.isSupportedSize(message.width, message.height, message.length)) {
+            printMessage(Names.Command.Download.Message.DOWNLOAD_FAILED);
             return null;
         }
 
         DownloadHandler.INSTANCE.schematic = new Schematic(message.icon, message.width, message.height, message.length);
         return new MessageDownloadBeginAck(DownloadHandler.PROTOCOL_VERSION);
+    }
+
+    private static void printMessage(String messageKey) {
+        final Minecraft minecraft = Minecraft.getMinecraft();
+        minecraft.func_152344_a(
+            () -> minecraft.ingameGUI.getChatGUI()
+                .printChatMessageWithOptionalDeletion(new ChatComponentTranslation(messageKey), messageKey.hashCode()));
     }
 }

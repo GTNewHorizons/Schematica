@@ -4,6 +4,10 @@ import java.io.File;
 import java.io.FileFilter;
 import java.util.Locale;
 
+import net.minecraft.util.ChatAllowedCharacters;
+
+import org.apache.commons.lang3.StringUtils;
+
 import com.github.lunatrius.schematica.util.FileUtils;
 
 public class FileFilterSchematic implements FileFilter {
@@ -47,6 +51,11 @@ public class FileFilterSchematic implements FileFilter {
             return filename.substring(0, filename.length() - EXTENSION_SCHEMATIC.length());
         }
         return filename;
+    }
+
+    public static boolean isValidFileName(String name) {
+        // Despite its name, this array lists the characters that file names cannot contain
+        return StringUtils.containsNone(name, ChatAllowedCharacters.allowedCharacters);
     }
 
     /**

@@ -5,6 +5,7 @@ import java.io.File;
 import net.minecraft.client.Minecraft;
 import net.minecraft.util.ChatComponentTranslation;
 
+import com.github.lunatrius.schematica.FileFilterSchematic;
 import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.reference.Names;
@@ -39,8 +40,9 @@ public class MessageDownloadEnd implements IMessage, IMessageHandler<MessageDown
     @Override
     public IMessage onMessage(MessageDownloadEnd message, MessageContext ctx) {
         File directory = Schematica.proxy.getPlayerSchematicDirectory(null, true);
-        boolean success = SchematicFormat
-            .writeToFile(directory, message.name, DownloadHandler.INSTANCE.schematic, null);
+        boolean success = FileFilterSchematic.isSchematicName(message.name)
+            && FileFilterSchematic.isValidFileName(message.name)
+            && SchematicFormat.writeToFile(directory, message.name, DownloadHandler.INSTANCE.schematic, null);
 
         if (success) {
             Minecraft.getMinecraft().thePlayer.addChatMessage(

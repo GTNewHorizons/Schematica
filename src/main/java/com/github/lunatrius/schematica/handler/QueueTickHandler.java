@@ -5,6 +5,7 @@ import java.util.Queue;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.entity.EntityClientPlayerMP;
+import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.ChatComponentTranslation;
 
@@ -90,6 +91,13 @@ public class QueueTickHandler {
                 : Names.Command.Save.Message.SAVE_FAILED;
             container.player.addChatMessage(new ChatComponentTranslation(message, container.file.getName()));
         }
+    }
+
+    public boolean isSaving(EntityPlayer player) {
+        return this.queue.stream()
+            .anyMatch(
+                container -> container.player.getUniqueID()
+                    .equals(player.getUniqueID()));
     }
 
     public void queueSchematic(SchematicContainer container) {

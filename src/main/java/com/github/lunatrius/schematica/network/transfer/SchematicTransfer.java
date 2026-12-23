@@ -27,6 +27,9 @@ public class SchematicTransfer {
         }
     }
 
+    // 512x256x512 blocks, which take about 400 MiB in memory
+    private static final long MAX_CHUNKS = 16384;
+
     public final ISchematic schematic;
     public final String name;
 
@@ -50,6 +53,16 @@ public class SchematicTransfer {
         this.width = schematic.getWidth();
         this.height = schematic.getHeight();
         this.length = schematic.getLength();
+    }
+
+    public static boolean isSupportedSize(final long width, final long height, final long length) {
+        if (Math.min(width, Math.min(height, length)) <= 0
+            || Math.max(width, Math.max(height, length)) > Short.MAX_VALUE) {
+            return false;
+        }
+
+        // Flat and narrow schematics use more memory per block, so count the 16x16x16 chunks they touch
+        return ((width + 15) >> 4) * ((height + 15) >> 4) * ((length + 15) >> 4) <= MAX_CHUNKS;
     }
 
     public boolean confirmChunk(final int chunkX, final int chunkY, final int chunkZ) {

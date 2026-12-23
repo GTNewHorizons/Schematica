@@ -7,7 +7,6 @@ import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.lunatrius.schematica.FileFilterSchematic;
 import com.github.lunatrius.schematica.Schematica;
-import com.github.lunatrius.schematica.api.ISchematic;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.world.schematic.SchematicFormat;
@@ -40,16 +39,14 @@ public class MessageDownloadEnd implements IMessage, IMessageHandler<MessageDown
 
     @Override
     public IMessage onMessage(MessageDownloadEnd message, MessageContext ctx) {
-        final ISchematic schematic = DownloadHandler.INSTANCE.schematic;
-        if (schematic == null) {
-            return null;
-        }
+        File directory = Schematica.proxy.getPlayerSchematicDirectory(null, true);
+        boolean success = FileFilterSchematic.isSchematicName(message.name)
+            && FileFilterSchematic.isValidFileName(message.name)
+            && SchematicFormat.writeToFile(directory, message.name, DownloadHandler.INSTANCE.schematic, null);
 
-        final File directory = Schematica.proxy.getPlayerSchematicDirectory(null, true);
-        final File file = FileFilterSchematic.createUniqueFile(directory, message.name);
-        if (SchematicFormat.writeToFile(file, schematic, null)) {
+        if (success) {
             Minecraft.getMinecraft().thePlayer.addChatMessage(
-                new ChatComponentTranslation(Names.Command.Download.Message.DOWNLOAD_SUCCEEDED, file.getName()));
+                new ChatComponentTranslation(Names.Command.Download.Message.DOWNLOAD_SUCCEEDED, message.name));
         }
 
         DownloadHandler.INSTANCE.schematic = null;

@@ -59,23 +59,6 @@ public class FileFilterSchematic implements FileFilter {
     }
 
     /**
-     * Returns an unused {@code .schematic} file directly inside {@code directory}.
-     * Characters that file names cannot contain are replaced with underscores, and a number is added to a taken name.
-     */
-    public static File createUniqueFile(File directory, String name) {
-        String baseName = stripExtension(name);
-        for (char invalid : ChatAllowedCharacters.allowedCharacters) {
-            baseName = baseName.replace(invalid, '_');
-        }
-
-        File file = new File(directory, baseName + EXTENSION_SCHEMATIC);
-        for (int i = 1; file.exists(); i++) {
-            file = new File(directory, baseName + " (" + i + ")" + EXTENSION_SCHEMATIC);
-        }
-        return file;
-    }
-
-    /**
      * Finds {@code name}, {@code name.schematic}, or {@code name.schemplus} inside {@code directory}.
      * A bare name prefers {@code .schematic} when both files exist.
      */

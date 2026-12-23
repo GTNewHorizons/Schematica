@@ -55,22 +55,14 @@ public class SchematicTransfer {
         this.length = schematic.getLength();
     }
 
-    /**
-     * Checks that a schematic is not empty and that it can be sent in a reasonable number of chunks.
-     */
     public static boolean isSupportedSize(final long width, final long height, final long length) {
-        if (width <= 0 || width > Short.MAX_VALUE
-            || height <= 0
-            || height > Short.MAX_VALUE
-            || length <= 0
-            || length > Short.MAX_VALUE) {
+        if (Math.min(width, Math.min(height, length)) <= 0
+            || Math.max(width, Math.max(height, length)) > Short.MAX_VALUE) {
             return false;
         }
 
-        final long chunksX = (width - 1) / Constants.SchematicChunk.WIDTH + 1;
-        final long chunksY = (height - 1) / Constants.SchematicChunk.HEIGHT + 1;
-        final long chunksZ = (length - 1) / Constants.SchematicChunk.LENGTH + 1;
-        return chunksX * chunksY * chunksZ <= MAX_CHUNKS;
+        // Flat and narrow schematics use more memory per block, so count the 16x16x16 chunks they touch
+        return ((width + 15) >> 4) * ((height + 15) >> 4) * ((length + 15) >> 4) <= MAX_CHUNKS;
     }
 
     public boolean confirmChunk(final int chunkX, final int chunkY, final int chunkZ) {

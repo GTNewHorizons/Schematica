@@ -75,6 +75,10 @@ public abstract class SchematicFormat {
         return false;
     }
 
+    public static boolean writeToFile(File directory, String filename, ISchematic schematic, World backupWorld) {
+        return writeToFile(new File(directory, filename), schematic, backupWorld);
+    }
+
     static {
         FORMATS.put(Names.NBT.FORMAT_ALPHA, new SchematicAlpha());
 

@@ -36,12 +36,14 @@ import appeng.api.networking.IGridNode;
 import appeng.api.networking.IMachineSet;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.networking.security.ISecurityProvider;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IStorageHelper;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.util.DimensionalCoord;
+import appeng.api.util.IReadOnlyCollection;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
@@ -65,7 +67,8 @@ public final class WirelessFixture {
         }
     };
     private boolean online = true, powered = true, active = true;
-    private boolean fillDuringExtraction;
+    private boolean fillDuringExtraction, refuseExtraction, refuseCharge;
+    private boolean securityReady = true, providerPresent = true;
     private SecurityPermissions denied;
     private int extractable = 4, charge = 10;
     private IGrid grid;
@@ -82,15 +85,19 @@ public final class WirelessFixture {
     }
 
     private WirelessFixture() {
-        player.setPosition(4, 0, 0);
+        player.setPosition(3.99, 0, 0);
         terminal = stub(IWirelessTermHandler.class, (name, args) -> switch (name) {
             case "hasInfinityPower" -> false;
             case "hasPower" -> charge >= (Double) args[1];
-            case "usePower" -> --charge >= 0;
+            case "usePower" -> !refuseCharge && --charge >= 0;
             default -> throw new AssertionError(name);
         });
         IEnergyGrid power = stub(IEnergyGrid.class, (name, args) -> powered);
-        ISecurityGrid security = stub(ISecurityGrid.class, (name, args) -> args[0] == player && args[1] != denied);
+        ISecurityGrid security = stub(ISecurityGrid.class, (name, args) -> switch (name) {
+            case "isAvailable" -> securityReady;
+            case "hasPermission" -> !securityReady || (args[0] == player && args[1] != denied);
+            default -> throw new AssertionError(name);
+        });
         access = stub(IWirelessAccessPoint.class, (name, args) -> switch (name) {
             case "getGridNode" -> node;
             case "getGrid" -> grid;
@@ -100,14 +107,19 @@ public final class WirelessFixture {
             default -> throw new AssertionError(name);
         });
         node = stub(IGridNode.class, (name, args) -> switch (name) {
-            case "isActive" -> online;
-            case "getGrid" -> grid;
+            case "isActive" -> false;
+            case "getGrid" -> online ? grid : null;
             case "getMachine" -> access;
             default -> throw new AssertionError(name);
         });
         IMachineSet machines = stub(
             IMachineSet.class,
-            (name, args) -> Collections.singleton(node)
+            (name, args) -> name.equals("isEmpty") ? !providerPresent
+                : Collections.singleton(node)
+                    .iterator());
+        IReadOnlyCollection<?> classes = stub(
+            IReadOnlyCollection.class,
+            (name, args) -> Collections.singleton(ISecurityProvider.class)
                 .iterator());
         IMEMonitor<?> monitor = stub(IMEMonitor.class, (name, args) -> {
             PlayerSource source = (PlayerSource) args[2];
@@ -116,14 +128,10 @@ public final class WirelessFixture {
             IAEItemStack request = (IAEItemStack) args[0];
             if (!request.getItemStack()
                 .isItemEqual(new ItemStack(Blocks.wool, 1, 2))) return null;
-            if (name.equals("injectItems")) {
-                assertSame(Actionable.MODULATE, args[1]);
-                extractable += (int) request.getStackSize();
-                return null;
-            }
             assertEquals("extractItems", name);
             int count = (int) Math.min(request.getStackSize(), extractable);
             if (args[1] == Actionable.MODULATE) {
+                if (refuseExtraction) return null;
                 extractable -= count;
                 if (fillDuringExtraction) {
                     for (int i = 0; i < player.inventory.mainInventory.length; i++) {
@@ -135,6 +143,7 @@ public final class WirelessFixture {
         });
         IStorageGrid storage = stub(IStorageGrid.class, (name, args) -> monitor);
         grid = stub(IGrid.class, (name, args) -> {
+            if (name.equals("getMachinesClasses")) return classes;
             if (name.equals("getMachines")) return machines;
             if (args[0] == IEnergyGrid.class) return power;
             if (args[0] == ISecurityGrid.class) return security;
@@ -160,6 +169,9 @@ public final class WirelessFixture {
         BlockList.refreshInventory(Collections.singletonList(row), player);
         ByteBuf reply = Unpooled.buffer();
         new MessageMaterialStock(1, new int[] { MaterialSource.key(row.itemStack) }, connect()).toBytes(reply);
+        MessageMaterialStock decoded = new MessageMaterialStock();
+        decoded.fromBytes(reply);
+        decoded.toBytes(reply.clear());
         assertEquals(1, reply.readInt());
         row.wireless = reply.readUnsignedByte() == 0 ? -1 : reply.readInt();
         reply.release();
@@ -210,12 +222,18 @@ public final class WirelessFixture {
             assertEquals(-1, row.wireless);
             assertEquals(6, row.missing());
         }
+        securityReady = false;
+        assertNull(connect()); // hasPermission defaults to true during startup
+        providerPresent = false;
+        assertNotNull(connect()); // genuinely unsecured access point
+        providerPresent = true;
+        securityReady = true;
         denied = null;
-        player.setPosition(4.01, 0, 0);
+        player.setPosition(4, 0, 0);
         refresh(row);
         assertEquals(-1, row.wireless);
         assertEquals(6, row.missing());
-        player.setPosition(4, 0, 0);
+        player.setPosition(3.99, 0, 0);
         powered = false;
         assertNull(connect());
         powered = true;
@@ -233,6 +251,18 @@ public final class WirelessFixture {
         source = connect();
         source.supply(player, key, 2);
         assertEquals(4, extractable);
+        refuseExtraction = true;
+        source.supply(player, key, 5);
+        assertEquals(10, charge);
+        assertNull(player.inventory.mainInventory[5]);
+        refuseExtraction = false;
+        refuseCharge = true;
+        source.supply(player, key, 5);
+        assertEquals(3, extractable);
+        MaterialSource.deliverPending(player);
+        assertNull(player.inventory.mainInventory[0]);
+        assertNull(player.inventory.mainInventory[5]);
+        refuseCharge = false;
         source.supply(player, key, 5);
         source.supply(player, key, 6);
         assertNull(player.inventory.mainInventory[6]);
@@ -246,8 +276,18 @@ public final class WirelessFixture {
         player.inventory.mainInventory[5] = null;
         fillDuringExtraction = true;
         source.supply(player, key, 5);
-        assertEquals(3, extractable);
+        assertEquals(2, extractable);
+        assertEquals(8, charge);
         assertTrue(player.inventory.mainInventory[5].isItemEqual(new ItemStack(Blocks.dirt)));
         assertEquals(64, player.inventory.mainInventory[5].stackSize);
+        MaterialSource.deliverPending(player); // still full
+        player.inventory.mainInventory[6] = null;
+        source.supply(player, key, 6); // do not withdraw again while a remainder exists
+        assertEquals(2, extractable);
+        MaterialSource.deliverPending(player);
+        assertTrue(ItemStack.areItemStacksEqual(wool, player.inventory.mainInventory[6]));
+        player.inventory.mainInventory[6] = null;
+        MaterialSource.deliverPending(player);
+        assertNull(player.inventory.mainInventory[6]);
     }
 }

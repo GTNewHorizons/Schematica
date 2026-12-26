@@ -3,6 +3,7 @@ package com.github.lunatrius.schematica.network.message;
 import net.minecraft.client.Minecraft;
 
 import com.github.lunatrius.schematica.client.gui.control.GuiSchematicMaterials;
+import com.github.lunatrius.schematica.client.printer.SchematicPrinter;
 import com.github.lunatrius.schematica.handler.MaterialSource;
 
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
@@ -25,6 +26,7 @@ public class MessageMaterialStock implements IMessage, IMessageHandler<MessageMa
 
     @Override
     public void fromBytes(ByteBuf buf) {
+        if (buf.readableBytes() < 5) return;
         token = buf.readInt();
         int size = buf.readUnsignedByte();
         if (size > MessageMaterialRequest.MAX_ROWS || buf.readableBytes() < 4 * size) size = 0;
@@ -41,7 +43,10 @@ public class MessageMaterialStock implements IMessage, IMessageHandler<MessageMa
 
     @Override
     public IMessage onMessage(MessageMaterialStock reply, MessageContext ctx) {
-        if (Minecraft.getMinecraft().currentScreen instanceof GuiSchematicMaterials screen) {
+        if (reply.counts == null) return null;
+        if (reply.token == MessageMaterialRequest.BUSY) {
+            SchematicPrinter.INSTANCE.slowMaterialRequests();
+        } else if (Minecraft.getMinecraft().currentScreen instanceof GuiSchematicMaterials screen) {
             screen.acceptStock(reply.token, reply.counts);
         }
         return null;

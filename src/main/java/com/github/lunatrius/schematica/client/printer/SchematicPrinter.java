@@ -1,8 +1,5 @@
 package com.github.lunatrius.schematica.client.printer;
 
-import java.util.HashMap;
-import java.util.Map;
-
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockPistonBase;
 import net.minecraft.block.BlockSlab;
@@ -44,7 +41,7 @@ public class SchematicPrinter {
     private final CarpentersPrinter carpenters = new CarpentersPrinter();
     private final ArchitectureCraftPrinter architectureCraft = new ArchitectureCraftPrinter();
 
-    private final Map<Integer, Integer> requestedStock = new HashMap<>();
+    private final WirelessRequests requestedStock = new WirelessRequests();
     private boolean isEnabled;
     private boolean isPrinting;
     private SchematicWorld schematic;
@@ -94,12 +91,16 @@ public class SchematicPrinter {
         }
     }
 
+    public void slowMaterialRequests() {
+        requestedStock.backOff();
+    }
+
     public boolean print() {
         final EntityClientPlayerMP player = this.minecraft.thePlayer;
         final World world = this.minecraft.theWorld;
-        if (ConfigurationHandler.useAE2 && this.minecraft.currentScreen instanceof GuiSchematicMaterials) return true;
-        requestedStock.values()
-            .removeIf(tick -> player.ticksExisted - tick >= 20);
+        if (ConfigurationHandler.useAE2 && ClientProxy.serverAllowsAE2
+            && this.minecraft.currentScreen instanceof GuiSchematicMaterials) return true;
+        requestedStock.begin(player.ticksExisted);
         final PrinterInteraction interaction = new PrinterInteraction(
             world,
             player,
@@ -226,7 +227,7 @@ public class SchematicPrinter {
             if (slab != null && slab.getItem() instanceof ItemSlab
                 && BlockToItemStack.matchesHalfSlab(world, worldX, worldY, worldZ, slab)
                 && BlockToItemStack.matchesPaint(block, world, worldX, worldY, worldZ, this.schematic, x, y, z)) {
-                if (interaction.selectItem(slab)
+                if (interaction.selectBlockItem(slab)
                     && mergeSlab(interaction, worldX, worldY, worldZ, player.getHeldItem())) {
                     this.retryDelay[x][y][z] = (byte) ConfigurationHandler.timeout;
                     return !ConfigurationHandler.placeInstantly;

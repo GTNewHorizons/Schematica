@@ -4,9 +4,12 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.Item;
 import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
 
 /** Only plain block stock crosses this boundary. Neither NBT nor a network key comes from the client. */
 public abstract class MaterialSource {
+
+    private static final String PENDING = "SchematicaWirelessRemainder";
 
     public static int key(ItemStack stack) {
         if (stack == null || !(stack.getItem() instanceof ItemBlock) || stack.hasTagCompound()) return -1;
@@ -25,17 +28,13 @@ public abstract class MaterialSource {
 
     protected abstract ItemStack extract(ItemStack wanted, boolean simulate);
 
-    protected abstract ItemStack returnRemainder(ItemStack received);
+    protected abstract boolean charge();
 
-    // Both Materials and the printer use the same exact, simulated extraction, not the grid's advertised contents.
+    // Both Materials and the printer use exact, simulated extraction, not the grid's advertised contents.
     public int available(int key) {
         ItemStack wanted = decode(key);
         if (wanted == null) return 0;
         wanted.stackSize = Integer.MAX_VALUE;
-        return simulate(key, wanted);
-    }
-
-    private int simulate(int key, ItemStack wanted) {
         ItemStack result = extract(wanted, true);
         return key(result) == key ? Math.max(0, result.stackSize) : 0;
     }
@@ -44,25 +43,60 @@ public abstract class MaterialSource {
         ItemStack wanted = decode(key);
         ItemStack[] inventory = player.inventory.mainInventory;
         if (wanted == null || slot < 0 || slot >= inventory.length || inventory[slot] != null) return;
-        // A delayed or repeated request must not refill stock already received or picked up in the meantime.
+        NBTTagCompound data = persisted(player);
+        if (data.hasKey(PENDING)) {
+            // Settle a previous debit on the next authorized request, never withdraw a second copy.
+            NBTTagCompound pending = data.getCompoundTag(PENDING);
+            if (!pending.getBoolean("Paid") && charge()) pending.setBoolean("Paid", true);
+            deliverPending(player, slot);
+            return;
+        }
         for (ItemStack stack : inventory) {
             if (stack != null && stack.stackSize > 0 && stack.isItemEqual(wanted)) return;
         }
-        if (simulate(key, wanted) != 1 || inventory[slot] != null) return;
+        if (!ItemStack.areItemStacksEqual(wanted, extract(wanted, true)) || inventory[slot] != null) return;
         ItemStack received = extract(wanted, false);
         if (received == null || received.stackSize <= 0) return;
-        // Transfer the actual result exactly once. Placement (including cancellation) happens later, normally.
-        if (inventory[slot] == null) {
+
+        // Extraction commits ownership. Reinserting into arbitrary ME storage can void the item, and a
+        // toss can be cancelled. Keep one real result across logout/death if a callback took the slot.
+        boolean paid = charge();
+        if (paid && inventory[slot] == null) {
             player.inventory.setInventorySlotContents(slot, received);
         } else {
-            // A synchronous storage callback occupied our destination. Only return the unaccepted remainder.
-            player.inventory.addItemStackToInventory(received);
-            if (received.stackSize > 0) {
-                ItemStack remainder = returnRemainder(received);
-                if (remainder != null && remainder.stackSize > 0)
-                    player.dropPlayerItemWithRandomChoice(remainder, false);
-            }
+            NBTTagCompound pending = received.writeToNBT(new NBTTagCompound());
+            pending.setBoolean("Paid", paid);
+            data.setTag(PENDING, pending);
+            player.getEntityData()
+                .setTag(EntityPlayer.PERSISTED_NBT_TAG, data);
         }
+        sync(player);
+    }
+
+    private static NBTTagCompound persisted(EntityPlayer player) {
+        return player.getEntityData()
+            .getCompoundTag(EntityPlayer.PERSISTED_NBT_TAG);
+    }
+
+    static void deliverPending(EntityPlayer player) {
+        if (persisted(player).hasKey(PENDING)) deliverPending(player, -1);
+    }
+
+    private static void deliverPending(EntityPlayer player, int preferred) {
+        NBTTagCompound data = persisted(player);
+        if (player.openContainer != player.inventoryContainer || !player.isEntityAlive()) return;
+        NBTTagCompound pending = data.getCompoundTag(PENDING);
+        int slot = preferred >= 0 && player.inventory.mainInventory[preferred] == null ? preferred
+            : player.inventory.getFirstEmptyStack();
+        if (slot < 0 || !pending.getBoolean("Paid")) return;
+        ItemStack stack = ItemStack.loadItemStackFromNBT(pending);
+        if (stack == null) data.setTag(PENDING + "Unresolved", pending);
+        else player.inventory.setInventorySlotContents(slot, stack);
+        data.removeTag(PENDING);
+        sync(player);
+    }
+
+    private static void sync(EntityPlayer player) {
         player.inventory.markDirty();
         player.inventoryContainer.detectAndSendChanges();
     }

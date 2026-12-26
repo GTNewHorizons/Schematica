@@ -2,7 +2,6 @@ package com.github.lunatrius.schematica.client.printer;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import net.minecraft.block.Block;
@@ -47,11 +46,10 @@ final class PrinterInteraction {
     private final PlayerControllerMP controller;
     private final InventoryPlayer inventory;
 
-    private final Map<Integer, Integer> requestedStock;
-    private int missing = -1;
+    private final WirelessRequests requestedStock;
 
     PrinterInteraction(World world, EntityClientPlayerMP player, PlayerControllerMP controller,
-        Map<Integer, Integer> requestedStock) {
+        WirelessRequests requestedStock) {
         this.requestedStock = requestedStock;
         this.world = world;
         this.player = player;
@@ -75,30 +73,19 @@ final class PrinterInteraction {
     }
 
     boolean selectBlockItem(ItemStack item) {
-        if (selectItem(item, true)) {
-            requestedStock.remove(MaterialSource.key(item));
-            return true;
-        }
-        if (missing == -1 && ConfigurationHandler.useAE2
-            && ClientProxy.serverAllowsAE2
-            && !controller.isInCreativeMode()
-            && findItemSlot(item, true) < 0) {
-            int key = MaterialSource.key(item);
-            if (!requestedStock.containsKey(key)) missing = key;
-        }
-        return false;
+        return selectItem(item, true);
     }
 
     // Only ask after trying carried stock for the entire pass. Wait for a real inventory sync before placing.
     void requestMissingStock() {
-        if (missing < 0 || player.openContainer != player.inventoryContainer
+        if (!ConfigurationHandler.useAE2 || !ClientProxy.serverAllowsAE2
+            || player.openContainer != player.inventoryContainer
             || ConfigurationHandler.swapSlotsQueue.isEmpty()) return;
-        for (int tick : requestedStock.values()) if (player.ticksExisted - tick < 4) return;
         for (int i = 0; i < inventory.mainInventory.length; i++) {
             if (inventory.mainInventory[i] != null
                 || (i < Constants.Inventory.Size.HOTBAR && !ConfigurationHandler.swapSlots[i])) continue;
-            requestedStock.put(missing, player.ticksExisted);
-            PacketHandler.INSTANCE.sendToServer(new MessageMaterialRequest(0, i, missing));
+            int key = requestedStock.take();
+            if (key >= 0) PacketHandler.INSTANCE.sendToServer(new MessageMaterialRequest(0, i, key));
             return;
         }
     }
@@ -113,6 +100,13 @@ final class PrinterInteraction {
 
     private boolean selectItem(ItemStack item, boolean blockStock, boolean allowInventorySwap) {
         final int slot = findItemSlot(item, blockStock);
+        if (blockStock && ConfigurationHandler.useAE2
+            && ClientProxy.serverAllowsAE2
+            && !controller.isInCreativeMode()) {
+            int key = MaterialSource.key(item);
+            if (slot >= 0) requestedStock.found(key);
+            else if (key >= 0) requestedStock.missing(key);
+        }
         final boolean inHotbar = slot >= Constants.Inventory.InventoryOffset.HOTBAR
             && slot < Constants.Inventory.InventoryOffset.HOTBAR + Constants.Inventory.Size.HOTBAR;
 

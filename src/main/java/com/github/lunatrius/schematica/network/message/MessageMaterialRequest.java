@@ -19,6 +19,7 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
 
     public static final int MAX_ROWS = 64;
     public static final int QUERY = -1;
+    static final int BUSY = -1; // Reply token; Materials query tokens are nonnegative.
     private static final Map<EntityPlayerMP, Integer> lastRequest = new WeakHashMap<>();
     private int token, slot;
     private int[] keys;
@@ -33,6 +34,7 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
 
     @Override
     public void fromBytes(ByteBuf buf) {
+        if (buf.readableBytes() < 6) return;
         token = buf.readInt();
         slot = buf.readByte();
         int count = buf.readUnsignedByte();
@@ -55,9 +57,12 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
         EntityPlayerMP player = ctx.getServerHandler().playerEntity;
         if (request.keys == null || request.slot < QUERY || request.slot >= player.inventory.mainInventory.length)
             return null;
+        int tick = player.mcServer.getTickCounter();
         Integer previous = lastRequest.get(player);
-        if (previous != null && player.ticksExisted - previous < 4) return null;
-        lastRequest.put(player, player.ticksExisted);
+        if (previous != null && tick - previous >= 0 && tick - previous < 4) {
+            return new MessageMaterialStock(request.slot == QUERY ? request.token : BUSY, request.keys, null);
+        }
+        lastRequest.put(player, tick);
         MaterialSource source = null;
         if (Mods.AE2 && ConfigurationHandler.allowAE2
             && ConfigurationHandler.printerEnabled

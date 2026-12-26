@@ -35,6 +35,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
     private static int nextToken;
     private int pendingToken;
     private int refreshTicks;
+    private int pendingSince;
     private final List<BlockList.WrappedItemStack> pending = new ArrayList<>();
     final boolean showWireless;
 
@@ -121,13 +122,19 @@ public class GuiSchematicMaterials extends GuiScreenBase {
     }
 
     private void refreshWireless() {
-        // Expire a lost response. Hold row references, not sort indices, while a query is in flight.
-        if (!pending.isEmpty() || !ClientProxy.serverAllowsAE2) {
+        // Without server support keep the original snapshot of both placed and carried counts.
+        if (!ClientProxy.serverAllowsAE2) {
+            pending.clear();
             for (BlockList.WrappedItemStack row : blockList) row.wireless = -1;
-            BlockList.refreshInventory(blockList, mc.thePlayer);
+            return;
         }
-        pending.clear();
-        if (!ClientProxy.serverAllowsAE2) return;
+        BlockList.refreshInventory(blockList, mc.thePlayer);
+        // A slow reply should outlive one refresh interval. Keep row references across sorts.
+        if (!pending.isEmpty()) {
+            if (++pendingSince < 5) return;
+            pending.clear();
+            for (BlockList.WrappedItemStack row : blockList) row.wireless = -1;
+        }
         int first = Math.max(0, guiSchematicMaterialsSlot.getAmountScrolled() / guiSchematicMaterialsSlot.slotHeight);
         int end = Math.min(
             blockList.size(),
@@ -136,8 +143,12 @@ public class GuiSchematicMaterials extends GuiScreenBase {
             BlockList.WrappedItemStack row = blockList.get(i);
             if (MaterialSource.key(row.itemStack) >= 0) pending.add(row);
         }
-        if (pending.isEmpty()) return;
-        pendingToken = ++nextToken;
+        if (pending.isEmpty()) {
+            for (BlockList.WrappedItemStack row : blockList) row.wireless = -1;
+            return;
+        }
+        pendingSince = 0;
+        pendingToken = ++nextToken & Integer.MAX_VALUE;
         int[] keys = pending.stream()
             .mapToInt(row -> MaterialSource.key(row.itemStack))
             .toArray();

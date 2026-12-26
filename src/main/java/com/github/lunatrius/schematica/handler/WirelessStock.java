@@ -11,10 +11,12 @@ import appeng.api.features.ILocatable;
 import appeng.api.features.IWirelessTermHandler;
 import appeng.api.implementations.tiles.IWirelessAccessPoint;
 import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridHost;
 import appeng.api.networking.IGridNode;
 import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.security.IActionHost;
 import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.networking.security.ISecurityProvider;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEInventory;
@@ -74,7 +76,8 @@ public final class WirelessStock extends MaterialSource {
     static MaterialSource connect(EntityPlayer player, IWirelessTermHandler handler, ItemStack terminal,
         IActionHost host, IStorageHelper stacks) {
         IGridNode node = host.getGridNode(ForgeDirection.UNKNOWN);
-        if (node == null || !node.isActive()) return null;
+        // The linked radio resolves the grid; the in-range active radio can be a different one.
+        if (node == null || (!(host instanceof IWirelessAccessPoint) && !node.isActive())) return null;
         IGrid grid = node.getGrid();
         if (grid == null || !canAccess(player, grid)) return null;
         if (!handler.hasInfinityPower(terminal) && !handler.hasPower(player, 1, terminal)) return null;
@@ -87,31 +90,35 @@ public final class WirelessStock extends MaterialSource {
     private static boolean canAccess(EntityPlayer player, IGrid grid) {
         IEnergyGrid power = grid.getCache(IEnergyGrid.class);
         ISecurityGrid security = grid.getCache(ISecurityGrid.class);
-        if (power == null || !power.isNetworkPowered()
-            || security == null
-            || !security.hasPermission(player, SecurityPermissions.EXTRACT)
+        if (power == null || !power.isNetworkPowered() || security == null) return false;
+        // SecurityCache.hasPermission returns true while its provider is starting up or unavailable.
+        // An ordinary unsecured network linked through a wireless access point is still valid.
+        if (!security.isAvailable()) {
+            for (Class<? extends IGridHost> type : grid.getMachinesClasses()) {
+                if (ISecurityProvider.class.isAssignableFrom(type) && !grid.getMachines(type)
+                    .isEmpty()) return false;
+            }
+        }
+        if (!security.hasPermission(player, SecurityPermissions.EXTRACT)
             || !security.hasPermission(player, SecurityPermissions.INJECT)) return false;
         for (IGridNode node : grid.getMachines(TileWireless.class)) {
             if (!(node.getMachine() instanceof IWirelessAccessPoint wap) || wap.getGrid() != grid || !wap.isActive())
                 continue;
             DimensionalCoord location = wap.getLocation();
             double range = wap.getRange();
-            if (location.getWorld() == player.worldObj && range >= 0
-                && player.getDistanceSq(location.x, location.y, location.z) <= range * range) return true;
+            if (location.getWorld() == player.worldObj && range > 0
+                && player.getDistanceSq(location.x, location.y, location.z) < range * range) return true;
         }
         return false;
     }
 
     @Override
-    protected ItemStack returnRemainder(ItemStack received) {
-        IAEItemStack remainder = items.injectItems(stacks.createItemStack(received), Actionable.MODULATE, source);
-        return remainder == null ? null : remainder.getItemStack();
+    protected boolean charge() {
+        return handler.hasInfinityPower(terminal) || handler.usePower(source.player, 1, terminal);
     }
 
     @Override
     protected ItemStack extract(ItemStack wanted, boolean simulate) {
-        if (!simulate && !handler.hasInfinityPower(terminal) && !handler.usePower(source.player, 1, terminal))
-            return null;
         IAEItemStack request = stacks.createItemStack(wanted);
         IAEItemStack result = items.extractItems(request, simulate ? Actionable.SIMULATE : Actionable.MODULATE, source);
         if (result == null || result.getStackSize() <= 0) return null;

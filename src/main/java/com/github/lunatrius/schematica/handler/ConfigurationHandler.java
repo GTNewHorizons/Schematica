@@ -15,6 +15,7 @@ import net.minecraftforge.common.config.Property;
 import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.reference.Reference;
+import com.github.lunatrius.schematica.util.PlacementCube;
 
 import cpw.mods.fml.client.event.ConfigChangedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -79,7 +80,7 @@ public class ConfigurationHandler {
     public static String[] extraAirBlocks = EXTRA_AIR_BLOCKS_DEFAULT;
     public static String sortType = SORT_TYPE_DEFAULT;
     public static boolean printerEnabled = PRINTER_ENABLED_DEFAULT;
-    public static int placementRadius = 3;
+    public static int placementRadius = PlacementCube.DEFAULT_RADIUS;
     public static boolean saveEnabled = SAVE_ENABLED_DEFAULT;
     public static boolean loadEnabled = LOAD_ENABLED_DEFAULT;
     public static int playerQuotaKilobytes = PLAYER_QUOTA_KILOBYTES_DEFAULT;
@@ -313,9 +314,9 @@ public class ConfigurationHandler {
         placementRadius = configuration.getInt(
             "placementRadius",
             Names.Config.Category.SERVER,
-            3,
-            3,
-            16,
+            PlacementCube.DEFAULT_RADIUS,
+            PlacementCube.DEFAULT_RADIUS,
+            PlacementCube.MAX_RADIUS,
             "3 keeps vanilla printer reach. Larger values enable supported block placement within this cube radius.");
 
         propSaveEnabled = configuration.get(

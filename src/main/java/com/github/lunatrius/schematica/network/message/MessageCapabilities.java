@@ -5,6 +5,7 @@ import com.github.lunatrius.schematica.client.printer.SchematicPrinter;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Reference;
+import com.github.lunatrius.schematica.util.PlacementCube;
 
 import cpw.mods.fml.common.network.simpleimpl.IMessage;
 import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
@@ -18,11 +19,12 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     public boolean isLoadEnabled;
     private int downloadProtocolVersion;
     // Optional tagged byte pairs follow the legacy flags and download version.
-    private static final int PLACEMENT_V1 = 0xC1;
-    private int placementRadius = 3;
+    private static final int PLACEMENT_WITH_ACK = 0xC2;
+    private int placementRadius = PlacementCube.DEFAULT_RADIUS;
 
     public int placementRadius() {
-        return isPrinterEnabled && placementRadius > 3 && placementRadius <= 16 ? placementRadius : 3;
+        return isPrinterEnabled && PlacementCube.enabled(placementRadius) ? placementRadius
+            : PlacementCube.DEFAULT_RADIUS;
     }
 
     public MessageCapabilities withPlacementRadius(int radius) {
@@ -47,11 +49,11 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         this.isSaveEnabled = buf.readBoolean();
         this.isLoadEnabled = buf.readBoolean();
         this.downloadProtocolVersion = buf.isReadable() ? buf.readUnsignedByte() : 0;
-        placementRadius = 3;
+        placementRadius = PlacementCube.DEFAULT_RADIUS;
         while (buf.readableBytes() >= 2) {
             int tag = buf.readUnsignedByte();
             int value = buf.readUnsignedByte();
-            if (tag == PLACEMENT_V1) placementRadius = value;
+            if (tag == PLACEMENT_WITH_ACK) placementRadius = value;
         }
     }
 
@@ -61,8 +63,10 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         buf.writeBoolean(this.isSaveEnabled);
         buf.writeBoolean(this.isLoadEnabled);
         buf.writeByte(this.downloadProtocolVersion);
-        if (placementRadius() > 3) buf.writeByte(PLACEMENT_V1)
-            .writeByte(placementRadius());
+        if (PlacementCube.enabled(placementRadius())) {
+            buf.writeByte(PLACEMENT_WITH_ACK);
+            buf.writeByte(placementRadius);
+        }
     }
 
     @Override

@@ -1,7 +1,8 @@
-package com.github.lunatrius.schematica.world.schematic;
+package com.github.lunatrius.schematica.network.message;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
@@ -20,10 +21,10 @@ import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.BlockSnapshot;
 import net.minecraftforge.event.world.BlockEvent;
 
+import com.github.lunatrius.core.util.vector.Vector3i;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
-import com.github.lunatrius.schematica.network.message.MessageCapabilities;
-import com.github.lunatrius.schematica.network.message.MessagePlaceBlock;
+import com.github.lunatrius.schematica.util.PlacementCube;
 import com.github.lunatrius.schematica.world.storage.Schematic;
 import com.mojang.authlib.GameProfile;
 
@@ -61,7 +62,7 @@ public class PlacementFixture extends SchematicWorld {
     @Override
     public void markAndNotifyBlock(int x, int y, int z, Chunk chunk, Block oldBlock, Block newBlock, int flags) {}
 
-    static void run() throws ReflectiveOperationException {
+    public static void run() throws ReflectiveOperationException {
         ByteBuf bytes = Unpooled.buffer();
         MessageCapabilities capabilities = new MessageCapabilities();
         new MessageCapabilities(true, true, true).withPlacementRadius(8)
@@ -92,12 +93,34 @@ public class PlacementFixture extends SchematicWorld {
                 return new ChunkCoordinates();
             }
         };
+        player.yOffset = 0;
+        player.setPosition(0.5, 64, 0.5);
+        Vector3i eye = new Vector3i(0, 65, 0);
+        assertTrue(PlacementCube.inLegacyScan(eye, 0, 68, 0));
+        assertFalse(PlacementCube.inLegacyScan(eye, 0, 61, 0));
+        assertTrue(PlacementCube.inLegacyScan(eye, 3, 67, 3));
+        assertTrue(PlacementCube.beyondNormalReach(player, 4, 67, 3));
+        assertFalse(PlacementCube.beyondNormalReach(player, 3, 67, 3));
+        assertTrue(PlacementCube.beyondNormalReach(player, 3, 69, 3));
+        assertFalse(PlacementCube.contains(player, 4, 3, 69, 3));
+        assertFalse(PlacementCube.beyondNormalReach(player, 2, 68, 3));
+        assertFalse(PlacementCube.supported(new ItemStack(Blocks.ladder)));
+        assertFalse(PlacementCube.matchesPlacement(world, 1, 2, 3, new ItemStack(Blocks.dirt), Blocks.farmland, 0, 1));
+        ItemStack pillar = new ItemStack(Blocks.quartz_block, 1, 2);
+        assertTrue(PlacementCube.supported(pillar));
+        assertFalse(PlacementCube.matchesPlacement(world, 1, 2, 3, pillar, Blocks.quartz_block, 3, 1));
+        assertTrue(PlacementCube.matchesPlacement(world, 1, 2, 3, pillar, Blocks.quartz_block, 3, 5));
+        assertFalse(PlacementCube.supported(new ItemStack(Blocks.chest)));
+        assertFalse(PlacementCube.supported(new ItemStack(Blocks.pumpkin)));
+        assertTrue(PlacementCube.supported(new ItemStack(Blocks.wool)));
+        world.setBlock(8, 1, 1, Blocks.snow_layer, 7, 3);
+        assertFalse(PlacementCube.validSupport(world, 8, 1, 1));
         player.setPosition(1.5, 2, 1.5);
         player.setSneaking(true);
         player.inventory.mainInventory[0] = new ItemStack(Blocks.stone, 1);
         world.setBlock(8, 2, 1, Blocks.dirt);
         assertTrue(player.getDistanceSq(8.5, 2.5, 1.5) > 36);
-        new MessagePlaceBlock(player, 8, 2, 1, 5, 0.5F).toBytes(bytes.clear());
+        new MessagePlaceBlock(player, 8, 2, 1, 5).toBytes(bytes.clear());
         MessagePlaceBlock request = new MessagePlaceBlock();
         request.fromBytes(bytes);
         assertFalse(request.place(player, 16));
@@ -119,8 +142,7 @@ public class PlacementFixture extends SchematicWorld {
         }
         world.protectedX = -1;
         assertFalse(request.place(player, 2));
-        assertFalse(new MessagePlaceBlock(player, 8, 2, 1, 255, 0.5F).place(player, 16));
-        assertFalse(new MessagePlaceBlock(player, 8, 2, 1, 5, Float.NaN).place(player, 16));
+        assertFalse(new MessagePlaceBlock(player, 8, 2, 1, 255).place(player, 16));
         // No active mod container in the headless loader; attach directly to Forge's place listener list.
         Field busId = EventBus.class.getDeclaredField("busID");
         busId.setAccessible(true);
@@ -132,17 +154,26 @@ public class PlacementFixture extends SchematicWorld {
                 if (world.deny) event.setCanceled(true);
             });
         world.deny = true;
-        assertFalse(request.place(player, 16));
+        player.inventoryContainer.detectAndSendChanges();
+        assertNotNull(request.handle(player, 122, 16)); // denial also unlocks the client
         assertEquals(1, world.events);
         assertSame(Blocks.air, world.getBlock(9, 2, 1));
         assertEquals(1, player.getHeldItem().stackSize);
         world.deny = false;
-        assertTrue(request.place(player, 16));
+        player.inventory.mainInventory[0] = new ItemStack(Blocks.stone, 2);
+        player.inventoryContainer.detectAndSendChanges();
+        assertNotNull(request.handle(player, 123, 16));
         assertSame(Blocks.stone, world.getBlock(9, 2, 1));
-        assertNull(player.getHeldItem());
-        assertFalse(request.place(player, 16));
-        player.inventory.mainInventory[0] = new ItemStack(Blocks.stone);
+        // The container queued the slot change before returning the reply to FML.
+        assertEquals(1, ((ItemStack) player.inventoryContainer.inventoryItemStacks.get(36)).stackSize);
         assertFalse(request.place(player, 16)); // already occupied
+        world.setBlock(9, 2, 1, Blocks.air);
+        assertNotNull(request.handle(player, 123, 16));
+        assertSame(Blocks.air, world.getBlock(9, 2, 1));
+        assertEquals(1, player.getHeldItem().stackSize);
+        assertNotNull(request.handle(player, 124, 16));
+        assertNull(player.getHeldItem());
+        player.inventory.mainInventory[0] = new ItemStack(Blocks.stone);
         player.capabilities.isCreativeMode = true;
         world.setBlock(9, 2, 1, Blocks.air);
         assertTrue(request.place(player, 16));

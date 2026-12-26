@@ -9,7 +9,9 @@ Changes from Original:
 
 Set `server.placementRadius` to **4–16** and leave `server.printerEnabled` enabled. Reconnect to negotiate a cube centered on the player's feet (radius 8 means 17×17×17). The default **3**, an older peer or no server mod keeps the original printer behavior. Client settings cannot grant extra reach.
 
-The extended area accepts one supported, single-click block placement per tick. Both the support and the destination must be loaded, permitted and in the cube. It does not extend mining, activation, custom item actions, slabs or multi-step placements. The real held item goes through Forge placement, including claim events and survival consumption.
+The extended area accepts at most one placement per server tick. Both the support and destination must be loaded, permitted and in the cube. The printer waits for the server's inventory update before reusing a slot. Forge still handles placement, claims and survival consumption.
+
+Only known single-cell building blocks (e.g. stone, wood, glass, wool) qualify. The extension excludes blocks with unverified placement callbacks, chests, pumpkins, slabs, tools, mining and activation. Normal printer actions keep their original scan area.
 
 ### Schematic compatibility
 

@@ -10,6 +10,7 @@ import net.minecraft.client.entity.EntityClientPlayerMP;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Items;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemBucket;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
@@ -44,6 +45,8 @@ final class PrinterInteraction {
     final EntityClientPlayerMP player;
     private final PlayerControllerMP controller;
     private final InventoryPlayer inventory;
+    boolean extended;
+    PlacementScan.Step placement = PlacementScan.Step.NEXT;
 
     PrinterInteraction(World world, EntityClientPlayerMP player, PlayerControllerMP controller) {
         this.world = world;
@@ -189,11 +192,21 @@ final class PrinterInteraction {
         return success;
     }
 
-    boolean requestPlacement(ItemStack held, int x, int y, int z, int side, float offsetY) {
-        PlayerInteractEvent event = prepareBlockUse(held, x, y, z, side);
+    // Run before inventory swaps, creative slot updates or sneaking packets.
+    boolean canRequestPlacement(ItemStack item, int x, int y, int z, int side) {
+        return player.openContainer == player.inventoryContainer && !player.isUsingItem()
+            && item.getItem() instanceof ItemBlock block
+            && block.func_150936_a(world, x, y, z, side, player, item);
+    }
+
+    boolean requestPlacement(int x, int y, int z, int side) {
+        // A local veto still spent a swap/sneak attempt; don't repeat it across the entire cube.
+        placement = PlacementScan.Step.STOP;
+        PlayerInteractEvent event = prepareBlockUse(player.getHeldItem(), x, y, z, side);
         if (event == null || event.useItem == Result.DENY || event.useBlock == Result.DENY) return false;
         // No C08 or local prediction: only the server can consume stock or change the world.
-        PacketHandler.INSTANCE.sendToServer(new MessagePlaceBlock(player, x, y, z, side, offsetY));
+        PacketHandler.INSTANCE.sendToServer(new MessagePlaceBlock(player, x, y, z, side));
+        placement = PlacementScan.Step.REQUESTED;
         player.swingItem();
         return true;
     }

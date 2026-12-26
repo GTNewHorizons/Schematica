@@ -24,10 +24,10 @@ import com.github.lunatrius.schematica.client.printer.registry.PlacementRegistry
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
-import com.github.lunatrius.schematica.network.message.MessagePlaceBlock;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Reference;
+import com.github.lunatrius.schematica.util.PlacementCube;
 
 import cpw.mods.fml.common.registry.FMLControlledNamespacedRegistry;
 import cpw.mods.fml.common.registry.GameData;
@@ -41,7 +41,8 @@ public class SchematicPrinter {
     private final CarpentersPrinter carpenters = new CarpentersPrinter();
     private final ArchitectureCraftPrinter architectureCraft = new ArchitectureCraftPrinter();
 
-    private int placementRadius = 3;
+    private int placementRadius = PlacementCube.DEFAULT_RADIUS;
+    private final PlacementScan scan = new PlacementScan();
     private boolean isEnabled;
     private boolean isPrinting;
     private SchematicWorld schematic;
@@ -49,10 +50,11 @@ public class SchematicPrinter {
 
     public void setPlacementRadius(int radius) {
         placementRadius = radius;
+        scan.reset();
     }
 
-    private boolean isExtended(EntityPlayer player, int x, int y, int z) {
-        return placementRadius > 3 && !MessagePlaceBlock.contains(player, 3, x, y, z);
+    public void placementComplete() {
+        scan.complete();
     }
 
     public boolean isEnabled() {
@@ -99,6 +101,8 @@ public class SchematicPrinter {
     }
 
     public boolean print() {
+        // Never swap or reuse a slot until the server's inventory updates for the previous click arrive.
+        if (scan.waiting()) return true;
         final EntityClientPlayerMP player = this.minecraft.thePlayer;
         final World world = this.minecraft.theWorld;
         final PrinterInteraction interaction = new PrinterInteraction(world, player, this.minecraft.playerController);
@@ -106,45 +110,35 @@ public class SchematicPrinter {
         this.carpenters.beginPass(world);
         this.architectureCraft.beginPass(world);
 
-        final Vector3i trans = ClientProxy.playerPosition.clone()
+        // The original scan is eye-centered. Don't move breaking and special actions down to the feet cube.
+        final Vector3i legacy = ClientProxy.playerPosition.clone()
             .sub(this.schematic.position.x, this.schematic.position.y, this.schematic.position.z)
             .toVector3i();
-        if (placementRadius > 3) {
-            trans
-                .set(
-                    (int) Math.floor(player.posX),
-                    (int) Math.floor(player.boundingBox.minY),
-                    (int) Math.floor(player.posZ))
-                .sub(this.schematic.position);
-        }
-        final int minX = Math.max(0, trans.x - placementRadius);
-        final int maxX = Math.min(this.schematic.getWidth(), trans.x + placementRadius + 1);
-        final int minY = Math.max(0, trans.y - placementRadius);
-        final int maxY = Math.min(this.schematic.getHeight(), trans.y + placementRadius + 1);
-        final int minZ = Math.max(0, trans.z - placementRadius);
-        final int maxZ = Math.min(this.schematic.getLength(), trans.z + placementRadius + 1);
-
+        final Vector3i feet = new Vector3i(
+            (int) Math.floor(player.posX),
+            (int) Math.floor(player.boundingBox.minY),
+            (int) Math.floor(player.posZ)).sub(this.schematic.position);
         try {
-            final boolean isRenderingLayer = this.schematic.isRenderingLayer;
-            final int renderingLayer = this.schematic.renderingLayer;
-            for (int y = minY; y < maxY; y++) {
-                if (isRenderingLayer && renderingLayer != y) {
-                    continue;
-                }
-                for (int x = minX; x < maxX; x++) {
-                    for (int z = minZ; z < maxZ; z++) {
-                        final int selectedSlot = player.inventory.currentItem;
-                        try {
-                            if (printCell(interaction, x, y, z)) {
-                                return true;
-                            }
-                        } finally {
-                            player.inventory.currentItem = selectedSlot;
-                        }
+            boolean finished = scan.visit(
+                legacy,
+                feet,
+                placementRadius,
+                schematic.getWidth(),
+                schematic.getHeight(),
+                schematic.getLength(),
+                schematic.isRenderingLayer ? schematic.renderingLayer : -1,
+                (x, y, z, extended) -> {
+                    interaction.extended = extended;
+                    final int selectedSlot = player.inventory.currentItem;
+                    try {
+                        boolean stop = printCell(interaction, x, y, z);
+                        if (interaction.placement != PlacementScan.Step.NEXT) return interaction.placement;
+                        return stop ? PlacementScan.Step.STOP : PlacementScan.Step.NEXT;
+                    } finally {
+                        player.inventory.currentItem = selectedSlot;
                     }
-                }
-            }
-            this.carpenters.finishPass();
+                });
+            if (finished) this.carpenters.finishPass();
             return true;
         } catch (Exception e) {
             Reference.logger.error("Could not place block!", e);
@@ -170,16 +164,10 @@ public class SchematicPrinter {
         }
 
         final Block block = this.schematic.getBlock(x, y, z);
+        final boolean extended = interaction.extended;
+        if (extended && (!PlacementCube.supported(block) || !world.blockExists(worldX, worldY, worldZ))) return false;
         final Block placedBlock = world.getBlock(worldX, worldY, worldZ);
         final int metadata = this.schematic.getBlockMetadata(x, y, z);
-
-        // Keep tools, tile configuration, multi-step placements and breaking on their original paths only.
-        final boolean extended = isExtended(player, worldX, worldY, worldZ);
-        if (extended
-            && (block instanceof BlockSlab || (Mods.FORGE_MICROBLOCK && MicroblockSupport.isMultipartBlock(block))
-                || (Mods.CARPENTERS_BLOCKS && CarpentersBlocksSupport.isCoverable(block))
-                || (Mods.ARCHITECTURE_CRAFT && ArchitectureCraftSupport.isShapeBlock(block))))
-            return false;
 
         if (Mods.FORGE_MICROBLOCK && MicroblockSupport.isMultipartBlock(block)) {
             final TileEntity tile = this.schematic.getTileEntity(x, y, z);
@@ -269,7 +257,6 @@ public class SchematicPrinter {
             return false;
         }
 
-        if (extended && !MessagePlaceBlock.supported(itemStack)) return false;
         final boolean success;
         if (architectureShape) {
             success = ArchitectureCraftPrinter.place(interaction, worldX, worldY, worldZ, architectureTile, itemStack);
@@ -289,7 +276,7 @@ public class SchematicPrinter {
         if (success) {
             this.retryDelay[x][y][z] = (byte) ConfigurationHandler.timeout;
 
-            if (extended || !ConfigurationHandler.placeInstantly) {
+            if (!ConfigurationHandler.placeInstantly) {
                 return true;
             }
         }
@@ -315,18 +302,27 @@ public class SchematicPrinter {
         final boolean slab = block instanceof BlockSlab && itemStack.getItem() instanceof ItemSlab;
         final boolean halfSlab = slab && !block.isOpaqueCube();
         ForgeDirection direction = ForgeDirection.UNKNOWN;
-        final boolean extended = isExtended(interaction.player, x, y, z);
+        final int extraClicks = data == null ? 0 : data.getExtraClicks(block, metadata);
+        final boolean canExtend = PlacementCube.enabled(placementRadius) && extraClicks == 0
+            && PlacementCube.supported(itemStack);
         for (ForgeDirection support : validSides) {
-            if (extended && !MessagePlaceBlock.contains(
-                interaction.player,
-                placementRadius,
-                x + support.offsetX,
-                y + support.offsetY,
-                z + support.offsetZ)) continue;
-            if ((!halfSlab || placesSlabHalf(metadata, support)) && PrinterInteraction.canClickForPlacement(
-                world.getBlock(x + support.offsetX, y + support.offsetY, z + support.offsetZ),
-                itemStack,
-                true) && (!slab || !wouldMergeSupportingSlab(world, x, y, z, support, itemStack))) {
+            int sx = x + support.offsetX, sy = y + support.offsetY, sz = z + support.offsetZ;
+            if (interaction.extended
+                || (canExtend && PlacementCube.beyondNormalReach(interaction.player, sx, sy, sz))) {
+                int side = support.getOpposite()
+                    .ordinal();
+                if (!canExtend || !PlacementCube.contains(interaction.player, placementRadius, x, y, z)
+                    || !PlacementCube.contains(interaction.player, placementRadius, sx, sy, sz)
+                    || !PlacementCube.validSupport(world, sx, sy, sz)
+                    || !PrinterInteraction.canClickForPlacement(world.getBlock(sx, sy, sz), itemStack, true)
+                    || !PlacementCube.matchesPlacement(world, x, y, z, itemStack, block, metadata, side)
+                    || !interaction.canRequestPlacement(itemStack, sx, sy, sz, side)) continue;
+                return interaction.selectBlockItem(itemStack)
+                    && interaction.withSneaking(true, () -> interaction.requestPlacement(sx, sy, sz, side));
+            }
+            if ((!halfSlab || placesSlabHalf(metadata, support))
+                && PrinterInteraction.canClickForPlacement(world.getBlock(sx, sy, sz), itemStack, true)
+                && (!slab || !wouldMergeSupportingSlab(world, x, y, z, support, itemStack))) {
                 direction = support;
                 break;
             }
@@ -334,7 +330,7 @@ public class SchematicPrinter {
 
         final boolean adjacent = direction != ForgeDirection.UNKNOWN;
         if (!adjacent) {
-            if (extended) return false;
+            if (interaction.extended) return false;
             final boolean needsMappedSupport = data != null && data.type == PlacementData.PlacementType.BLOCK
                 && !data.mapping.isEmpty()
                 && !data.allowsDirectClick();
@@ -364,8 +360,6 @@ public class SchematicPrinter {
         }
 
         final float offsetY = data == null || data.maskOffset == 0 ? 0.5f : data.getOffsetFromMetadata(metadata);
-        final int extraClicks = data == null ? 0 : data.getExtraClicks(block, metadata);
-        if (extended && extraClicks != 0) return false;
         return interaction.selectBlockItem(itemStack)
             && placeAgainstSupport(interaction, x, y, z, direction, adjacent, offsetY, extraClicks);
     }
@@ -447,11 +441,6 @@ public class SchematicPrinter {
             clickedY + (face.offsetY == 0 ? offsetY : (1 + face.offsetY) * 0.5),
             clickedZ + 0.5 + face.offsetZ * 0.5);
 
-        if (isExtended(player, x, y, z)) {
-            return interaction.withSneaking(
-                true,
-                () -> interaction.requestPlacement(itemStack, clickedX, clickedY, clickedZ, side, offsetY));
-        }
         final boolean success = interaction.withSneaking(true, () -> {
             boolean placed = interaction.place(itemStack, clickedX, clickedY, clickedZ, side, hit);
             if (placed && extraClicks > 0 && itemStack.getItem() instanceof ItemSlab) {

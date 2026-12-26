@@ -41,6 +41,7 @@ import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Reference;
 import com.github.lunatrius.schematica.util.Coordinates;
+import com.github.lunatrius.schematica.util.PlacementCube;
 import com.github.lunatrius.schematica.world.schematic.SchematicFormat;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
@@ -379,7 +380,7 @@ public class ClientProxy extends CommonProxy {
         ChatEventHandler.INSTANCE.chatLines = 0;
 
         SchematicPrinter.INSTANCE.setEnabled(true);
-        SchematicPrinter.INSTANCE.setPlacementRadius(3);
+        SchematicPrinter.INSTANCE.setPlacementRadius(PlacementCube.DEFAULT_RADIUS);
         unloadSchematic();
 
         playerPosition.set(0, 0, 0);

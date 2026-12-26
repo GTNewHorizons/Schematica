@@ -6,6 +6,7 @@ import com.github.lunatrius.schematica.network.message.MessageDownloadBeginAck;
 import com.github.lunatrius.schematica.network.message.MessageDownloadChunk;
 import com.github.lunatrius.schematica.network.message.MessageDownloadChunkAck;
 import com.github.lunatrius.schematica.network.message.MessageDownloadEnd;
+import com.github.lunatrius.schematica.network.message.MessagePlaceBlock;
 import com.github.lunatrius.schematica.reference.Reference;
 
 import cpw.mods.fml.common.network.NetworkRegistry;
@@ -25,5 +26,6 @@ public class PacketHandler {
         INSTANCE.registerMessage(MessageDownloadChunk.class, MessageDownloadChunk.class, 3, Side.CLIENT);
         INSTANCE.registerMessage(MessageDownloadChunkAck.class, MessageDownloadChunkAck.class, 4, Side.SERVER);
         INSTANCE.registerMessage(MessageDownloadEnd.class, MessageDownloadEnd.class, 5, Side.CLIENT);
+        INSTANCE.registerMessage(MessagePlaceBlock.class, MessagePlaceBlock.class, 6, Side.SERVER);
     }
 }

@@ -80,6 +80,11 @@ public class SchematicAlphaTest {
         runFixture("legacyChunkAfterBeginTimeout");
     }
 
+    @Test
+    public void extendedPlacementUsesForgeAndServerStock() throws Exception {
+        runFixture("extendedPlacement");
+    }
+
     private void runFixture(String name) throws Exception {
         // Forge's registry expects to be loaded by LaunchWrapper, including when no game is running.
         final String[] entries = System.getProperty("java.class.path")
@@ -92,6 +97,9 @@ public class SchematicAlphaTest {
         final LaunchClassLoader previous = Launch.classLoader;
         try (LaunchClassLoader loader = new LaunchClassLoader(classpath)) {
             Launch.classLoader = loader;
+            if (name.equals("extendedPlacement")) {
+                loader.registerTransformer("cpw.mods.fml.common.asm.transformers.EventSubscriptionTransformer");
+            }
             loader.loadClass(Fixture.class.getName())
                 .getMethod(name, File.class)
                 .invoke(null, this.temp.getRoot());
@@ -116,6 +124,11 @@ public class SchematicAlphaTest {
                     return gameDir;
                 }
             };
+        }
+
+        public static void extendedPlacement(File gameDir) throws Exception {
+            bootstrap(gameDir);
+            PlacementFixture.run();
         }
 
         public static void skullOwners(File gameDir) throws ReflectiveOperationException {

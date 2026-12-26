@@ -17,14 +17,15 @@ public class PlayerHandler {
 
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.player instanceof EntityPlayerMP) {
+        if (event.player instanceof EntityPlayerMP player) {
+            if (!player.mcServer.isDedicatedServer() && ConfigurationHandler.placementRadius <= 3) return;
             try {
                 PacketHandler.INSTANCE.sendTo(
                     new MessageCapabilities(
                         ConfigurationHandler.printerEnabled,
                         ConfigurationHandler.saveEnabled,
-                        ConfigurationHandler.loadEnabled),
-                    (EntityPlayerMP) event.player);
+                        ConfigurationHandler.loadEnabled).withPlacementRadius(ConfigurationHandler.placementRadius),
+                    player);
             } catch (Exception ex) {
                 Reference.logger.error("Failed to send capabilities!", ex);
             }

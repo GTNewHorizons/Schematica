@@ -17,6 +17,18 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     public boolean isSaveEnabled;
     public boolean isLoadEnabled;
     private int downloadProtocolVersion;
+    // Optional tagged byte pairs follow the legacy flags and download version.
+    private static final int PLACEMENT_V1 = 0xC1;
+    private int placementRadius = 3;
+
+    public int placementRadius() {
+        return isPrinterEnabled && placementRadius > 3 && placementRadius <= 16 ? placementRadius : 3;
+    }
+
+    public MessageCapabilities withPlacementRadius(int radius) {
+        placementRadius = radius;
+        return this;
+    }
 
     public MessageCapabilities() {
         this(false, false, false);
@@ -35,6 +47,12 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         this.isSaveEnabled = buf.readBoolean();
         this.isLoadEnabled = buf.readBoolean();
         this.downloadProtocolVersion = buf.isReadable() ? buf.readUnsignedByte() : 0;
+        placementRadius = 3;
+        while (buf.readableBytes() >= 2) {
+            int tag = buf.readUnsignedByte();
+            int value = buf.readUnsignedByte();
+            if (tag == PLACEMENT_V1) placementRadius = value;
+        }
     }
 
     @Override
@@ -43,6 +61,8 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         buf.writeBoolean(this.isSaveEnabled);
         buf.writeBoolean(this.isLoadEnabled);
         buf.writeByte(this.downloadProtocolVersion);
+        if (placementRadius() > 3) buf.writeByte(PLACEMENT_V1)
+            .writeByte(placementRadius());
     }
 
     @Override
@@ -54,6 +74,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
 
         DownloadHandler.INSTANCE.serverProtocolVersion = message.downloadProtocolVersion;
         SchematicPrinter.INSTANCE.setEnabled(message.isPrinterEnabled);
+        SchematicPrinter.INSTANCE.setPlacementRadius(message.placementRadius());
         Schematica.proxy.isSaveEnabled = message.isSaveEnabled;
         Schematica.proxy.isLoadEnabled = message.isLoadEnabled;
 

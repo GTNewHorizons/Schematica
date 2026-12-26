@@ -79,6 +79,7 @@ public class ConfigurationHandler {
     public static String[] extraAirBlocks = EXTRA_AIR_BLOCKS_DEFAULT;
     public static String sortType = SORT_TYPE_DEFAULT;
     public static boolean printerEnabled = PRINTER_ENABLED_DEFAULT;
+    public static int placementRadius = 3;
     public static boolean saveEnabled = SAVE_ENABLED_DEFAULT;
     public static boolean loadEnabled = LOAD_ENABLED_DEFAULT;
     public static int playerQuotaKilobytes = PLAYER_QUOTA_KILOBYTES_DEFAULT;
@@ -309,6 +310,13 @@ public class ConfigurationHandler {
             Names.Config.PRINTER_ENABLED_DESC);
         propPrinterEnabled.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.PRINTER_ENABLED);
         printerEnabled = propPrinterEnabled.getBoolean(PRINTER_ENABLED_DEFAULT);
+        placementRadius = configuration.getInt(
+            "placementRadius",
+            Names.Config.Category.SERVER,
+            3,
+            3,
+            16,
+            "3 keeps vanilla printer reach. Larger values enable supported block placement within this cube radius.");
 
         propSaveEnabled = configuration.get(
             Names.Config.Category.SERVER,

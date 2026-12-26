@@ -30,6 +30,8 @@ import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
+import com.github.lunatrius.schematica.network.PacketHandler;
+import com.github.lunatrius.schematica.network.message.MessagePlaceBlock;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Mods;
@@ -185,6 +187,15 @@ final class PrinterInteraction {
             this.player.swingItem();
         }
         return success;
+    }
+
+    boolean requestPlacement(ItemStack held, int x, int y, int z, int side, float offsetY) {
+        PlayerInteractEvent event = prepareBlockUse(held, x, y, z, side);
+        if (event == null || event.useItem == Result.DENY || event.useBlock == Result.DENY) return false;
+        // No C08 or local prediction: only the server can consume stock or change the world.
+        PacketHandler.INSTANCE.sendToServer(new MessagePlaceBlock(player, x, y, z, side, offsetY));
+        player.swingItem();
+        return true;
     }
 
     boolean useBlockOnServer(ItemStack held, int x, int y, int z, int side, Vec3 hit) {

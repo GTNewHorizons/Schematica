@@ -62,7 +62,7 @@ final class PrinterInteraction {
         this.radius = radius;
     }
 
-    // Vanilla servers and the default radius keep sending ordinary clicks.
+    /** Whether a click has to go through Schematica. Always false when the server doesn't offer a larger radius. */
     boolean isBeyondReach(int x, int y, int z) {
         return PlacementCube.enabled(this.radius) && PlacementCube.beyondNormalReach(this.player, x, y, z);
     }
@@ -243,7 +243,7 @@ final class PrinterInteraction {
         return placed;
     }
 
-    // The server refuses tools and block activation out here.
+    /** Matches the server's rules: no tools, and nothing that would activate the clicked block. */
     private boolean canUseDistantBlock(ItemStack held, int x, int y, int z) {
         return held != null && !held.isItemStackDamageable()
             && (this.world.getBlock(x, y, z)

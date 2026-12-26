@@ -29,7 +29,7 @@ public final class PlacementCube {
             && Math.abs(Math.floor(player.posZ) - z) <= radius;
     }
 
-    // C08 checks the clicked block, not the destination. Even a legacy corner can have a distant support.
+    // Reach is measured to the clicked block, which can be farther away than the cell being filled.
     public static boolean beyondNormalReach(EntityPlayer player, int x, int y, int z) {
         double dx = x + 0.5 - player.posX;
         double dy = y + 0.5 - player.boundingBox.minY;

@@ -55,7 +55,7 @@ public class SchematicPrinter {
         scan.reset();
     }
 
-    /** Don't start another pass until the server's inventory updates for the previous one arrive. */
+    /** True until the server has answered every distant click, which also updates the inventory. */
     public boolean isWaitingForServer() {
         return scan.waiting();
     }
@@ -120,7 +120,7 @@ public class SchematicPrinter {
         this.carpenters.beginPass(world);
         this.architectureCraft.beginPass(world);
 
-        // The original scan is eye-centered. Don't move breaking and special actions down to the feet cube.
+        // Breaking, tools and block activation only happen around the eyes, within normal reach.
         final Vector3i legacy = ClientProxy.playerPosition.clone()
             .sub(this.schematic.position.x, this.schematic.position.y, this.schematic.position.z)
             .toVector3i();
@@ -428,7 +428,7 @@ public class SchematicPrinter {
         final int clickedX = adjacent ? x + direction.offsetX : x;
         final int clickedY = adjacent ? y + direction.offsetY : y;
         final int clickedZ = adjacent ? z + direction.offsetZ : z;
-        // Keep the clicks for one block together instead of running into the server's limit halfway.
+        // A block that needs several clicks waits for a pass with room for all of them.
         if (scan.attempts() > 0 && scan.attempts() + extraClicks >= placementsPerTick
             && interaction.isBeyondReach(clickedX, clickedY, clickedZ)) {
             return false;

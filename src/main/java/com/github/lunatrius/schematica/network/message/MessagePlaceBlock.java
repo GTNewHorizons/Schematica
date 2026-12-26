@@ -79,8 +79,7 @@ public class MessagePlaceBlock implements IMessage, IMessageHandler<MessagePlace
         } finally {
             manager.setBlockReachDistance(reach);
         }
-        // Vanilla stays silent when nothing was consumed, but the client already predicted that it was.
-        // Creative predicts no change, and this could overwrite a stack it has since put in the same slot.
+        // Vanilla sends no slot update when nothing was consumed, but a survival client predicts that it was.
         final ItemStack held = player.inventory.getCurrentItem();
         if (!player.capabilities.isCreativeMode && ItemStack.areItemStacksEqual(held, click.func_149574_g())) {
             player.playerNetServerHandler.sendPacket(
@@ -112,7 +111,7 @@ public class MessagePlaceBlock implements IMessage, IMessageHandler<MessagePlace
         if (!canBuild(player, radius, x, y, z)) return false;
         if (world.getBlock(x, y, z)
             .isReplaceable(world, x, y, z)) return true;
-        // Never open or use a distant block.
+        // The click would open or use this block instead of placing against it.
         if (!player.isSneaking() || held.getItem()
             .doesSneakBypassUse(world, x, y, z, player)) return false;
         final ForgeDirection face = ForgeDirection.getOrientation(click.func_149568_f());

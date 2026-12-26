@@ -3,7 +3,7 @@ package com.github.lunatrius.schematica.client.printer;
 import com.github.lunatrius.core.util.vector.Vector3i;
 import com.github.lunatrius.schematica.util.PlacementCube;
 
-/** The normal eye-centered scan and optional feet-centered extension, each clipped to the schematic. */
+/** Visits the cells around the player's eyes, then the larger cube around their feet, clipped to the schematic. */
 final class PlacementScan {
 
     interface Visitor {

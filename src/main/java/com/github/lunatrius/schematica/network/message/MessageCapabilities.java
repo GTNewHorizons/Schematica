@@ -18,7 +18,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     public boolean isSaveEnabled;
     public boolean isLoadEnabled;
     private int downloadProtocolVersion;
-    // Optional tagged byte pairs follow the legacy flags and download version.
+    // Optional features are tagged byte pairs after the fixed fields. Peers ignore tags they don't know.
     private static final int PLACEMENT_WITH_ACK = 0xC2;
     private static final int PLACEMENTS_PER_TICK = 0xC3;
     private int placementRadius = PlacementCube.DEFAULT_RADIUS;

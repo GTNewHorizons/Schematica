@@ -9,12 +9,14 @@ import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
+import net.minecraft.util.MathHelper;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 
 import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.reference.Reference;
+import com.github.lunatrius.schematica.util.PlacementCube;
 
 import cpw.mods.fml.client.event.ConfigChangedEvent;
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
@@ -79,6 +81,8 @@ public class ConfigurationHandler {
     public static String[] extraAirBlocks = EXTRA_AIR_BLOCKS_DEFAULT;
     public static String sortType = SORT_TYPE_DEFAULT;
     public static boolean printerEnabled = PRINTER_ENABLED_DEFAULT;
+    public static int placementRadius = PlacementCube.DEFAULT_RADIUS;
+    public static int placementsPerTick = PlacementCube.DEFAULT_PER_TICK;
     public static boolean saveEnabled = SAVE_ENABLED_DEFAULT;
     public static boolean loadEnabled = LOAD_ENABLED_DEFAULT;
     public static int playerQuotaKilobytes = PLAYER_QUOTA_KILOBYTES_DEFAULT;
@@ -104,6 +108,8 @@ public class ConfigurationHandler {
     public static Property propExtraAirBlocks = null;
     public static Property propSortType = null;
     public static Property propPrinterEnabled = null;
+    public static Property propPlacementRadius = null;
+    public static Property propPlacementsPerTick = null;
     public static Property propSaveEnabled = null;
     public static Property propLoadEnabled = null;
     public static Property propPlayerQuotaKilobytes = null;
@@ -309,6 +315,31 @@ public class ConfigurationHandler {
             Names.Config.PRINTER_ENABLED_DESC);
         propPrinterEnabled.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.PRINTER_ENABLED);
         printerEnabled = propPrinterEnabled.getBoolean(PRINTER_ENABLED_DEFAULT);
+
+        propPlacementRadius = configuration.get(
+            Names.Config.Category.SERVER,
+            Names.Config.PLACEMENT_RADIUS,
+            PlacementCube.DEFAULT_RADIUS,
+            Names.Config.PLACEMENT_RADIUS_DESC,
+            PlacementCube.DEFAULT_RADIUS,
+            PlacementCube.MAX_RADIUS);
+        propPlacementRadius.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.PLACEMENT_RADIUS);
+        // Forge doesn't enforce the range on hand-edited files.
+        placementRadius = MathHelper.clamp_int(
+            propPlacementRadius.getInt(PlacementCube.DEFAULT_RADIUS),
+            PlacementCube.DEFAULT_RADIUS,
+            PlacementCube.MAX_RADIUS);
+
+        propPlacementsPerTick = configuration.get(
+            Names.Config.Category.SERVER,
+            Names.Config.PLACEMENTS_PER_TICK,
+            PlacementCube.DEFAULT_PER_TICK,
+            Names.Config.PLACEMENTS_PER_TICK_DESC,
+            1,
+            PlacementCube.MAX_PER_TICK);
+        propPlacementsPerTick.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.PLACEMENTS_PER_TICK);
+        placementsPerTick = MathHelper
+            .clamp_int(propPlacementsPerTick.getInt(PlacementCube.DEFAULT_PER_TICK), 1, PlacementCube.MAX_PER_TICK);
 
         propSaveEnabled = configuration.get(
             Names.Config.Category.SERVER,

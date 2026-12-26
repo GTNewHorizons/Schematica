@@ -19,6 +19,7 @@ import com.github.lunatrius.schematica.command.CommandSchematicaRemove;
 import com.github.lunatrius.schematica.command.CommandSchematicaSave;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
+import com.github.lunatrius.schematica.handler.PlayerHandler;
 import com.github.lunatrius.schematica.handler.QueueTickHandler;
 import com.github.lunatrius.schematica.nbt.ForgeMultipart;
 import com.github.lunatrius.schematica.nbt.NBTConversionException;
@@ -47,6 +48,9 @@ public abstract class CommonProxy {
 
     public void init(FMLInitializationEvent event) {
         PacketHandler.init();
+        FMLCommonHandler.instance()
+            .bus()
+            .register(PlayerHandler.INSTANCE);
 
         FMLCommonHandler.instance()
             .bus()

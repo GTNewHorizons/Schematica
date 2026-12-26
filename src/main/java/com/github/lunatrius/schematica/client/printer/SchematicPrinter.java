@@ -27,6 +27,7 @@ import com.github.lunatrius.schematica.handler.ConfigurationHandler;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Reference;
+import com.github.lunatrius.schematica.util.PlacementCube;
 
 import cpw.mods.fml.common.registry.FMLControlledNamespacedRegistry;
 import cpw.mods.fml.common.registry.GameData;
@@ -40,10 +41,28 @@ public class SchematicPrinter {
     private final CarpentersPrinter carpenters = new CarpentersPrinter();
     private final ArchitectureCraftPrinter architectureCraft = new ArchitectureCraftPrinter();
 
+    private int placementRadius = PlacementCube.DEFAULT_RADIUS;
+    private int placementsPerTick = PlacementCube.DEFAULT_PER_TICK;
+    private final PlacementScan scan = new PlacementScan();
     private boolean isEnabled;
     private boolean isPrinting;
     private SchematicWorld schematic;
     private byte[][][] retryDelay;
+
+    public void setPlacementLimits(int radius, int perTick) {
+        placementRadius = radius;
+        placementsPerTick = perTick;
+        scan.reset();
+    }
+
+    /** True until the server has answered every distant click, which also updates the inventory. */
+    public boolean isWaitingForServer() {
+        return scan.waiting();
+    }
+
+    public void placementComplete() {
+        scan.complete();
+    }
 
     public boolean isEnabled() {
         return this.isEnabled;
@@ -91,42 +110,43 @@ public class SchematicPrinter {
     public boolean print() {
         final EntityClientPlayerMP player = this.minecraft.thePlayer;
         final World world = this.minecraft.theWorld;
-        final PrinterInteraction interaction = new PrinterInteraction(world, player, this.minecraft.playerController);
+        final PrinterInteraction interaction = new PrinterInteraction(
+            world,
+            player,
+            this.minecraft.playerController,
+            scan,
+            placementRadius);
         this.microblocks.beginPass(world);
         this.carpenters.beginPass(world);
         this.architectureCraft.beginPass(world);
 
-        final Vector3i trans = ClientProxy.playerPosition.clone()
+        // Breaking, tools and block activation only happen around the eyes, within normal reach.
+        final Vector3i legacy = ClientProxy.playerPosition.clone()
             .sub(this.schematic.position.x, this.schematic.position.y, this.schematic.position.z)
             .toVector3i();
-        final int minX = Math.max(0, trans.x - 3);
-        final int maxX = Math.min(this.schematic.getWidth(), trans.x + 4);
-        final int minY = Math.max(0, trans.y - 3);
-        final int maxY = Math.min(this.schematic.getHeight(), trans.y + 4);
-        final int minZ = Math.max(0, trans.z - 3);
-        final int maxZ = Math.min(this.schematic.getLength(), trans.z + 4);
-
+        final Vector3i feet = new Vector3i(
+            (int) Math.floor(player.posX),
+            (int) Math.floor(player.boundingBox.minY),
+            (int) Math.floor(player.posZ)).sub(this.schematic.position);
         try {
-            final boolean isRenderingLayer = this.schematic.isRenderingLayer;
-            final int renderingLayer = this.schematic.renderingLayer;
-            for (int y = minY; y < maxY; y++) {
-                if (isRenderingLayer && renderingLayer != y) {
-                    continue;
-                }
-                for (int x = minX; x < maxX; x++) {
-                    for (int z = minZ; z < maxZ; z++) {
-                        final int selectedSlot = player.inventory.currentItem;
-                        try {
-                            if (printCell(interaction, x, y, z)) {
-                                return true;
-                            }
-                        } finally {
-                            player.inventory.currentItem = selectedSlot;
-                        }
+            boolean finished = scan.visit(
+                legacy,
+                feet,
+                placementRadius,
+                schematic.getWidth(),
+                schematic.getHeight(),
+                schematic.getLength(),
+                schematic.isRenderingLayer ? schematic.renderingLayer : -1,
+                placementsPerTick,
+                (x, y, z, extended) -> {
+                    final int selectedSlot = player.inventory.currentItem;
+                    try {
+                        return printCell(interaction, x, y, z, extended);
+                    } finally {
+                        player.inventory.currentItem = selectedSlot;
                     }
-                }
-            }
-            this.carpenters.finishPass();
+                });
+            if (finished) this.carpenters.finishPass();
             return true;
         } catch (Exception e) {
             Reference.logger.error("Could not place block!", e);
@@ -135,7 +155,7 @@ public class SchematicPrinter {
     }
 
     // Returns true when placement should end the current pass.
-    private boolean printCell(PrinterInteraction interaction, int x, int y, int z) {
+    private boolean printCell(PrinterInteraction interaction, int x, int y, int z, boolean extended) {
         final World world = interaction.world;
         final EntityClientPlayerMP player = interaction.player;
         final int worldX = this.schematic.position.x + x;
@@ -152,6 +172,7 @@ public class SchematicPrinter {
         }
 
         final Block block = this.schematic.getBlock(x, y, z);
+        if (extended && !world.blockExists(worldX, worldY, worldZ)) return false;
         final Block placedBlock = world.getBlock(worldX, worldY, worldZ);
         final int metadata = this.schematic.getBlockMetadata(x, y, z);
 
@@ -171,6 +192,8 @@ public class SchematicPrinter {
 
         final boolean carpenterBlock = Mods.CARPENTERS_BLOCKS && CarpentersBlocksSupport.isCoverable(block);
         if (carpenterBlock && block == placedBlock) {
+            // Covers and adjustments need the tools and block activation of normal reach.
+            if (extended) return false;
             return this.carpenters.configureBlock(
                 interaction,
                 this.schematic,
@@ -187,6 +210,7 @@ public class SchematicPrinter {
             ? world.getTileEntity(worldX, worldY, worldZ)
             : null;
         if (architectureShape && ArchitectureCraftSupport.needsHammerTurn(placedArchitectureTile, architectureTile)) {
+            if (extended) return false;
             if (this.architectureCraft.rotateCapital(interaction, placedArchitectureTile, worldX, worldY, worldZ)) {
                 this.retryDelay[x][y][z] = (byte) ConfigurationHandler.timeout;
                 return !ConfigurationHandler.placeInstantly;
@@ -221,7 +245,8 @@ public class SchematicPrinter {
             }
         }
 
-        if (ConfigurationHandler.destroyBlocks && !world.isAirBlock(worldX, worldY, worldZ)
+        if (!extended && ConfigurationHandler.destroyBlocks
+            && !world.isAirBlock(worldX, worldY, worldZ)
             && interaction.breakBlock(worldX, worldY, worldZ)) {
             this.retryDelay[x][y][z] = (byte) ConfigurationHandler.timeout;
 
@@ -403,6 +428,11 @@ public class SchematicPrinter {
         final int clickedX = adjacent ? x + direction.offsetX : x;
         final int clickedY = adjacent ? y + direction.offsetY : y;
         final int clickedZ = adjacent ? z + direction.offsetZ : z;
+        // A block that needs several clicks waits for a pass with room for all of them.
+        if (scan.attempts() > 0 && scan.attempts() + extraClicks >= placementsPerTick
+            && interaction.isBeyondReach(clickedX, clickedY, clickedZ)) {
+            return false;
+        }
         final ForgeDirection face = direction.getOpposite();
         final int side = face.ordinal();
         final Vec3 hit = Vec3.createVectorHelper(

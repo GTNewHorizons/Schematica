@@ -24,7 +24,7 @@ class GuiSchematicMaterialsSlot extends GuiSlot {
     protected int selectedIndex = -1;
 
     public GuiSchematicMaterialsSlot(GuiSchematicMaterials par1) {
-        super(Minecraft.getMinecraft(), par1.width, par1.height, 16, par1.height - 34, 24);
+        super(Minecraft.getMinecraft(), par1.width, par1.height, 16, par1.height - 34, par1.showWireless ? 36 : 24);
         this.guiSchematicMaterials = par1;
         this.selectedIndex = -1;
     }
@@ -71,6 +71,13 @@ class GuiSchematicMaterialsSlot extends GuiSlot {
             y + 6,
             0xFFFFFF);
         this.guiSchematicMaterials.drawString(this.minecraft.fontRenderer, requirement, statusX, y + 16, 0xFFFFFF);
+
+        if (this.guiSchematicMaterials.showWireless) {
+            String stock = wrappedItemStack.wireless < 0 ? I18n.format("schematica.gui.ae2unavailable")
+                : Integer.toString(wrappedItemStack.wireless);
+            String label = I18n.format("schematica.gui.materialstock", wrappedItemStack.inventory, stock);
+            this.guiSchematicMaterials.drawString(this.minecraft.fontRenderer, label, x + 24, y + 26, 0xAAAAAA);
+        }
 
         final int manualSubstitutes = wrappedItemStack.getManualSubstitutes();
         if (manualSubstitutes > 0) {

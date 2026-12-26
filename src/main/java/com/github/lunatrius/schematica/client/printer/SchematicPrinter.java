@@ -19,6 +19,7 @@ import com.github.lunatrius.core.util.vector.Vector3i;
 import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
+import com.github.lunatrius.schematica.client.gui.control.GuiSchematicMaterials;
 import com.github.lunatrius.schematica.client.printer.registry.PlacementData;
 import com.github.lunatrius.schematica.client.printer.registry.PlacementRegistry;
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
@@ -40,6 +41,7 @@ public class SchematicPrinter {
     private final CarpentersPrinter carpenters = new CarpentersPrinter();
     private final ArchitectureCraftPrinter architectureCraft = new ArchitectureCraftPrinter();
 
+    private final WirelessRequests requestedStock = new WirelessRequests();
     private boolean isEnabled;
     private boolean isPrinting;
     private SchematicWorld schematic;
@@ -73,6 +75,7 @@ public class SchematicPrinter {
     public void setSchematic(SchematicWorld schematic) {
         this.isPrinting = false;
         this.schematic = schematic;
+        this.requestedStock.clear();
         if (schematic == null) {
             this.carpenters.reset();
         }
@@ -88,10 +91,22 @@ public class SchematicPrinter {
         }
     }
 
+    public void materialRequestComplete(boolean busy) {
+        requestedStock.complete(busy);
+    }
+
     public boolean print() {
         final EntityClientPlayerMP player = this.minecraft.thePlayer;
         final World world = this.minecraft.theWorld;
-        final PrinterInteraction interaction = new PrinterInteraction(world, player, this.minecraft.playerController);
+        if (ConfigurationHandler.useAE2 && ClientProxy.serverAllowsAE2
+            && this.minecraft.currentScreen instanceof GuiSchematicMaterials) return true;
+        // A predicted hotbar swap must not overtake the server's inventory update for a withdrawal.
+        if (!requestedStock.begin(player.ticksExisted)) return true;
+        final PrinterInteraction interaction = new PrinterInteraction(
+            world,
+            player,
+            this.minecraft.playerController,
+            requestedStock);
         this.microblocks.beginPass(world);
         this.carpenters.beginPass(world);
         this.architectureCraft.beginPass(world);
@@ -127,6 +142,7 @@ public class SchematicPrinter {
                 }
             }
             this.carpenters.finishPass();
+            interaction.requestMissingStock();
             return true;
         } catch (Exception e) {
             Reference.logger.error("Could not place block!", e);
@@ -212,7 +228,7 @@ public class SchematicPrinter {
             if (slab != null && slab.getItem() instanceof ItemSlab
                 && BlockToItemStack.matchesHalfSlab(world, worldX, worldY, worldZ, slab)
                 && BlockToItemStack.matchesPaint(block, world, worldX, worldY, worldZ, this.schematic, x, y, z)) {
-                if (interaction.selectItem(slab)
+                if (interaction.selectBlockItem(slab)
                     && mergeSlab(interaction, worldX, worldY, worldZ, player.getHeldItem())) {
                     this.retryDelay[x][y][z] = (byte) ConfigurationHandler.timeout;
                     return !ConfigurationHandler.placeInstantly;

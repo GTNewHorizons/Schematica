@@ -13,6 +13,7 @@ public final class Mods {
     // FMP integration is compiled against the 2.0.1 Java API, so older versions count as absent.
     public static final VersionRange FORGE_MULTIPART_VERSIONS = VersionParser.parseRange("[2.0.1,)");
 
+    public static final boolean AE2 = Loader.isModLoaded("appliedenergistics2");
     public static final boolean ARCHITECTURE_CRAFT = Loader.isModLoaded("ArchitectureCraft");
     public static final boolean CARPENTERS_BLOCKS = Loader.isModLoaded("CarpentersBlocks");
     public static final boolean COOKING_FOR_BLOCKHEADS = Loader.isModLoaded(COOKING_FOR_BLOCKHEADS_ID);

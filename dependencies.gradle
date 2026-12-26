@@ -3,6 +3,9 @@
 dependencies {
 	implementation('com.github.GTNewHorizons:LunatriusCore:1.3.0-GTNH:dev')
     compileOnly rfg.deobf('curse.maven:lotr-423748:4091561')
+    compileOnly('com.github.GTNewHorizons:GTNHLib:0.11.48:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:Applied-Energistics-2-NH:1.0.23:dev') { transitive = false }
+    testImplementation('com.github.GTNewHorizons:Applied-Energistics-2-NH:1.0.23:dev') { transitive = false }
     compileOnly('com.github.GTNewHorizons:ForgeMultipart:2.0.1:dev') { transitive = false }
     compileOnly('com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev') { transitive = false }
     compileOnly('com.github.GTNewHorizons:ArchitectureCraft:1.12.19:dev') { transitive = false }
@@ -25,4 +28,6 @@ dependencies {
     runtimeOnlyNonPublishable('io.github.legacymoddingmc:unimixins:0.3.1:dev') { transitive = false }
 
     testImplementation('junit:junit:4.13.2')
+    // AE2 stack interfaces reference client types even in the headless grid fixture.
+    testRuntimeOnly('org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209') { transitive = false }
 }

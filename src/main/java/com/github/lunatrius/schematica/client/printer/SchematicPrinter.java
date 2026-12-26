@@ -1,5 +1,8 @@
 package com.github.lunatrius.schematica.client.printer;
 
+import java.util.HashMap;
+import java.util.Map;
+
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockPistonBase;
 import net.minecraft.block.BlockSlab;
@@ -19,6 +22,7 @@ import com.github.lunatrius.core.util.vector.Vector3i;
 import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
+import com.github.lunatrius.schematica.client.gui.control.GuiSchematicMaterials;
 import com.github.lunatrius.schematica.client.printer.registry.PlacementData;
 import com.github.lunatrius.schematica.client.printer.registry.PlacementRegistry;
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
@@ -40,6 +44,7 @@ public class SchematicPrinter {
     private final CarpentersPrinter carpenters = new CarpentersPrinter();
     private final ArchitectureCraftPrinter architectureCraft = new ArchitectureCraftPrinter();
 
+    private final Map<Integer, Integer> requestedStock = new HashMap<>();
     private boolean isEnabled;
     private boolean isPrinting;
     private SchematicWorld schematic;
@@ -73,6 +78,7 @@ public class SchematicPrinter {
     public void setSchematic(SchematicWorld schematic) {
         this.isPrinting = false;
         this.schematic = schematic;
+        this.requestedStock.clear();
         if (schematic == null) {
             this.carpenters.reset();
         }
@@ -91,7 +97,14 @@ public class SchematicPrinter {
     public boolean print() {
         final EntityClientPlayerMP player = this.minecraft.thePlayer;
         final World world = this.minecraft.theWorld;
-        final PrinterInteraction interaction = new PrinterInteraction(world, player, this.minecraft.playerController);
+        if (ConfigurationHandler.useAE2 && this.minecraft.currentScreen instanceof GuiSchematicMaterials) return true;
+        requestedStock.values()
+            .removeIf(tick -> player.ticksExisted - tick >= 20);
+        final PrinterInteraction interaction = new PrinterInteraction(
+            world,
+            player,
+            this.minecraft.playerController,
+            requestedStock);
         this.microblocks.beginPass(world);
         this.carpenters.beginPass(world);
         this.architectureCraft.beginPass(world);
@@ -127,6 +140,7 @@ public class SchematicPrinter {
                 }
             }
             this.carpenters.finishPass();
+            interaction.requestMissingStock();
             return true;
         } catch (Exception e) {
             Reference.logger.error("Could not place block!", e);

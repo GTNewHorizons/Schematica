@@ -1,0 +1,253 @@
+package com.github.lunatrius.schematica.handler;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
+import static org.junit.Assert.assertTrue;
+
+import java.lang.reflect.Proxy;
+import java.util.Collections;
+import java.util.UUID;
+import java.util.function.BiFunction;
+
+import net.minecraft.entity.player.EntityPlayer;
+import net.minecraft.init.Blocks;
+import net.minecraft.item.ItemStack;
+import net.minecraft.nbt.NBTTagCompound;
+import net.minecraft.util.ChunkCoordinates;
+import net.minecraft.util.IChatComponent;
+
+import com.github.lunatrius.schematica.client.util.BlockList;
+import com.github.lunatrius.schematica.client.util.BlockList.WrappedItemStack;
+import com.github.lunatrius.schematica.client.world.SchematicWorld;
+import com.github.lunatrius.schematica.network.message.MessageCapabilities;
+import com.github.lunatrius.schematica.network.message.MessageMaterialStock;
+import com.github.lunatrius.schematica.world.storage.Schematic;
+import com.mojang.authlib.GameProfile;
+
+import appeng.api.config.Actionable;
+import appeng.api.config.SecurityPermissions;
+import appeng.api.features.IWirelessTermHandler;
+import appeng.api.implementations.tiles.IWirelessAccessPoint;
+import appeng.api.networking.IGrid;
+import appeng.api.networking.IGridNode;
+import appeng.api.networking.IMachineSet;
+import appeng.api.networking.energy.IEnergyGrid;
+import appeng.api.networking.security.ISecurityGrid;
+import appeng.api.networking.security.PlayerSource;
+import appeng.api.networking.storage.IStorageGrid;
+import appeng.api.storage.IMEMonitor;
+import appeng.api.storage.IStorageHelper;
+import appeng.api.storage.data.IAEItemStack;
+import appeng.api.util.DimensionalCoord;
+import io.netty.buffer.ByteBuf;
+import io.netty.buffer.Unpooled;
+
+/** Real Minecraft stacks and AE2 PlayerSource, with a controllable grid and terminal instead of a running server. */
+public final class WirelessFixture {
+
+    private final SchematicWorld world = new SchematicWorld(new Schematic(null, 16, 16, 16));
+    private final EntityPlayer player = new EntityPlayer(world, new GameProfile(UUID.randomUUID(), "Builder")) {
+
+        @Override
+        public void addChatMessage(IChatComponent message) {}
+
+        @Override
+        public boolean canCommandSenderUseCommand(int level, String command) {
+            return false;
+        }
+
+        @Override
+        public ChunkCoordinates getPlayerCoordinates() {
+            return new ChunkCoordinates();
+        }
+    };
+    private boolean online = true, powered = true, active = true;
+    private boolean fillDuringExtraction;
+    private SecurityPermissions denied;
+    private int extractable = 4, charge = 10;
+    private IGrid grid;
+    private IGridNode node;
+    private IWirelessAccessPoint access;
+    private IWirelessTermHandler terminal;
+
+    private static <T> T stub(Class<T> type, BiFunction<String, Object[], Object> answer) {
+        return type.cast(
+            Proxy.newProxyInstance(
+                type.getClassLoader(),
+                new Class<?>[] { type },
+                (proxy, method, args) -> answer.apply(method.getName(), args)));
+    }
+
+    private WirelessFixture() {
+        player.setPosition(4, 0, 0);
+        terminal = stub(IWirelessTermHandler.class, (name, args) -> switch (name) {
+            case "hasInfinityPower" -> false;
+            case "hasPower" -> charge >= (Double) args[1];
+            case "usePower" -> --charge >= 0;
+            default -> throw new AssertionError(name);
+        });
+        IEnergyGrid power = stub(IEnergyGrid.class, (name, args) -> powered);
+        ISecurityGrid security = stub(ISecurityGrid.class, (name, args) -> args[0] == player && args[1] != denied);
+        access = stub(IWirelessAccessPoint.class, (name, args) -> switch (name) {
+            case "getGridNode" -> node;
+            case "getGrid" -> grid;
+            case "isActive" -> active;
+            case "getLocation" -> new DimensionalCoord(world, 0, 0, 0);
+            case "getRange" -> 4.0;
+            default -> throw new AssertionError(name);
+        });
+        node = stub(IGridNode.class, (name, args) -> switch (name) {
+            case "isActive" -> online;
+            case "getGrid" -> grid;
+            case "getMachine" -> access;
+            default -> throw new AssertionError(name);
+        });
+        IMachineSet machines = stub(
+            IMachineSet.class,
+            (name, args) -> Collections.singleton(node)
+                .iterator());
+        IMEMonitor<?> monitor = stub(IMEMonitor.class, (name, args) -> {
+            PlayerSource source = (PlayerSource) args[2];
+            assertSame(player, source.player);
+            assertSame(access, source.via);
+            IAEItemStack request = (IAEItemStack) args[0];
+            if (!request.getItemStack()
+                .isItemEqual(new ItemStack(Blocks.wool, 1, 2))) return null;
+            if (name.equals("injectItems")) {
+                assertSame(Actionable.MODULATE, args[1]);
+                extractable += (int) request.getStackSize();
+                return null;
+            }
+            assertEquals("extractItems", name);
+            int count = (int) Math.min(request.getStackSize(), extractable);
+            if (args[1] == Actionable.MODULATE) {
+                extractable -= count;
+                if (fillDuringExtraction) {
+                    for (int i = 0; i < player.inventory.mainInventory.length; i++) {
+                        player.inventory.mainInventory[i] = new ItemStack(Blocks.dirt, 64);
+                    }
+                }
+            }
+            return wrap(new ItemStack(Blocks.wool, count, 2));
+        });
+        IStorageGrid storage = stub(IStorageGrid.class, (name, args) -> monitor);
+        grid = stub(IGrid.class, (name, args) -> {
+            if (name.equals("getMachines")) return machines;
+            if (args[0] == IEnergyGrid.class) return power;
+            if (args[0] == ISecurityGrid.class) return security;
+            if (args[0] == IStorageGrid.class) return storage;
+            throw new AssertionError(name);
+        });
+    }
+
+    private static IAEItemStack wrap(ItemStack stack) {
+        return stub(IAEItemStack.class, (name, args) -> switch (name) {
+            case "getItemStack" -> stack.copy();
+            case "getStackSize" -> (long) stack.stackSize;
+            default -> throw new AssertionError(name);
+        });
+    }
+
+    private MaterialSource connect() {
+        IStorageHelper stacks = stub(IStorageHelper.class, (name, args) -> wrap((ItemStack) args[0]));
+        return WirelessStock.connect(player, terminal, new ItemStack(Blocks.dirt), access, stacks);
+    }
+
+    private void refresh(WrappedItemStack row) {
+        BlockList.refreshInventory(Collections.singletonList(row), player);
+        ByteBuf reply = Unpooled.buffer();
+        new MessageMaterialStock(1, new int[] { MaterialSource.key(row.itemStack) }, connect()).toBytes(reply);
+        assertEquals(1, reply.readInt());
+        row.wireless = reply.readUnsignedByte() == 0 ? -1 : reply.readInt();
+        reply.release();
+    }
+
+    public static void run() {
+        ByteBuf buf = Unpooled.buffer();
+        new MessageCapabilities(true, true, true).withAE2(true)
+            .toBytes(buf);
+        MessageCapabilities caps = new MessageCapabilities();
+        caps.fromBytes(buf);
+        assertTrue(caps.allowsAE2);
+        caps.fromBytes(buf.slice(0, 4));
+        assertFalse(caps.allowsAE2);
+        buf.release();
+        new WirelessFixture().checkStock();
+    }
+
+    private void checkStock() {
+        ItemStack wool = new ItemStack(Blocks.wool, 1, 2);
+        int key = MaterialSource.key(wool);
+        ItemStack tagged = wool.copy();
+        tagged.setTagCompound(new NBTTagCompound());
+        assertEquals(-1, MaterialSource.key(tagged));
+        WrappedItemStack row = new WrappedItemStack(wool, 3, 11);
+        player.inventory.mainInventory[2] = new ItemStack(Blocks.wool, 2, 2);
+        refresh(row);
+        refresh(row);
+        assertEquals(2, row.inventory);
+        assertEquals(4, row.wireless);
+        assertEquals(2, row.missing());
+        assertEquals(10, charge);
+        MaterialSource source = connect();
+        assertNotNull(source);
+        assertEquals(0, source.available(MaterialSource.key(new ItemStack(Blocks.wool, 1, 1))));
+        source.supply(player, key, 5);
+        assertNull(player.inventory.mainInventory[5]);
+        assertEquals(4, extractable);
+        online = false;
+        refresh(row);
+        assertEquals(-1, row.wireless);
+        assertEquals(6, row.missing());
+        online = true;
+        for (SecurityPermissions permission : new SecurityPermissions[] { SecurityPermissions.EXTRACT,
+            SecurityPermissions.INJECT }) {
+            denied = permission;
+            refresh(row);
+            assertEquals(-1, row.wireless);
+            assertEquals(6, row.missing());
+        }
+        denied = null;
+        player.setPosition(4.01, 0, 0);
+        refresh(row);
+        assertEquals(-1, row.wireless);
+        assertEquals(6, row.missing());
+        player.setPosition(4, 0, 0);
+        powered = false;
+        assertNull(connect());
+        powered = true;
+        active = false;
+        assertNull(connect());
+        active = true;
+        charge = 0;
+        assertNull(connect());
+        charge = 2;
+        refresh(row);
+        assertEquals(2, row.wireless);
+        assertEquals(4, row.missing());
+        charge = 10;
+        player.inventory.mainInventory[2] = new ItemStack(Blocks.dirt);
+        source = connect();
+        source.supply(player, key, 2);
+        assertEquals(4, extractable);
+        source.supply(player, key, 5);
+        source.supply(player, key, 6);
+        assertNull(player.inventory.mainInventory[6]);
+        assertEquals(1, player.inventory.mainInventory[5].stackSize);
+        assertEquals(3, extractable);
+        assertEquals(9, charge);
+        refresh(row);
+        assertEquals(1, row.inventory);
+        assertEquals(3, row.wireless);
+        assertEquals(4, row.missing());
+        player.inventory.mainInventory[5] = null;
+        fillDuringExtraction = true;
+        source.supply(player, key, 5);
+        assertEquals(3, extractable);
+        assertTrue(player.inventory.mainInventory[5].isItemEqual(new ItemStack(Blocks.dirt)));
+        assertEquals(64, player.inventory.mainInventory[5].stackSize);
+    }
+}

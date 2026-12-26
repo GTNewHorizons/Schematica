@@ -17,6 +17,14 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     public boolean isSaveEnabled;
     public boolean isLoadEnabled;
     private int downloadProtocolVersion;
+    // Optional tagged byte pairs follow the legacy flags and download version.
+    private static final int AE2_V1 = 0xA1;
+    public boolean allowsAE2;
+
+    public MessageCapabilities withAE2(boolean enabled) {
+        allowsAE2 = enabled && isPrinterEnabled;
+        return this;
+    }
 
     public MessageCapabilities() {
         this(false, false, false);
@@ -35,6 +43,12 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         this.isSaveEnabled = buf.readBoolean();
         this.isLoadEnabled = buf.readBoolean();
         this.downloadProtocolVersion = buf.isReadable() ? buf.readUnsignedByte() : 0;
+        allowsAE2 = false;
+        while (buf.readableBytes() >= 2) {
+            int tag = buf.readUnsignedByte();
+            int value = buf.readUnsignedByte();
+            if (tag == AE2_V1) allowsAE2 = isPrinterEnabled && value == 1;
+        }
     }
 
     @Override
@@ -43,6 +57,8 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         buf.writeBoolean(this.isSaveEnabled);
         buf.writeBoolean(this.isLoadEnabled);
         buf.writeByte(this.downloadProtocolVersion);
+        if (allowsAE2) buf.writeByte(AE2_V1)
+            .writeByte(1);
     }
 
     @Override
@@ -54,6 +70,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
 
         DownloadHandler.INSTANCE.serverProtocolVersion = message.downloadProtocolVersion;
         SchematicPrinter.INSTANCE.setEnabled(message.isPrinterEnabled);
+        ClientProxy.serverAllowsAE2 = message.allowsAE2;
         Schematica.proxy.isSaveEnabled = message.isSaveEnabled;
         Schematica.proxy.isLoadEnabled = message.isLoadEnabled;
 

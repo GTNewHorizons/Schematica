@@ -2,6 +2,7 @@ package com.github.lunatrius.schematica.client.printer;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BooleanSupplier;
 
 import net.minecraft.block.Block;
@@ -30,6 +31,9 @@ import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
+import com.github.lunatrius.schematica.handler.MaterialSource;
+import com.github.lunatrius.schematica.network.PacketHandler;
+import com.github.lunatrius.schematica.network.message.MessageMaterialRequest;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Mods;
@@ -43,7 +47,12 @@ final class PrinterInteraction {
     private final PlayerControllerMP controller;
     private final InventoryPlayer inventory;
 
-    PrinterInteraction(World world, EntityClientPlayerMP player, PlayerControllerMP controller) {
+    private final Map<Integer, Integer> requestedStock;
+    private int missing = -1;
+
+    PrinterInteraction(World world, EntityClientPlayerMP player, PlayerControllerMP controller,
+        Map<Integer, Integer> requestedStock) {
+        this.requestedStock = requestedStock;
         this.world = world;
         this.player = player;
         this.controller = controller;
@@ -66,7 +75,32 @@ final class PrinterInteraction {
     }
 
     boolean selectBlockItem(ItemStack item) {
-        return selectItem(item, true);
+        if (selectItem(item, true)) {
+            requestedStock.remove(MaterialSource.key(item));
+            return true;
+        }
+        if (missing == -1 && ConfigurationHandler.useAE2
+            && ClientProxy.serverAllowsAE2
+            && !controller.isInCreativeMode()
+            && findItemSlot(item, true) < 0) {
+            int key = MaterialSource.key(item);
+            if (!requestedStock.containsKey(key)) missing = key;
+        }
+        return false;
+    }
+
+    // Only ask after trying carried stock for the entire pass. Wait for a real inventory sync before placing.
+    void requestMissingStock() {
+        if (missing < 0 || player.openContainer != player.inventoryContainer
+            || ConfigurationHandler.swapSlotsQueue.isEmpty()) return;
+        for (int tick : requestedStock.values()) if (player.ticksExisted - tick < 4) return;
+        for (int i = 0; i < inventory.mainInventory.length; i++) {
+            if (inventory.mainInventory[i] != null
+                || (i < Constants.Inventory.Size.HOTBAR && !ConfigurationHandler.swapSlots[i])) continue;
+            requestedStock.put(missing, player.ticksExisted);
+            PacketHandler.INSTANCE.sendToServer(new MessageMaterialRequest(0, i, missing));
+            return;
+        }
     }
 
     private boolean selectItem(ItemStack item, boolean blockStock) {

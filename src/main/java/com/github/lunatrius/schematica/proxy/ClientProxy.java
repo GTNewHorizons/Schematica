@@ -63,6 +63,7 @@ public class ClientProxy extends CommonProxy {
     private static final Minecraft MINECRAFT = Minecraft.getMinecraft();
     public static boolean isRenderingGuide = false;
     public static boolean isPendingReset = false;
+    public static boolean serverAllowsAE2;
     public static ForgeDirection orientation = ForgeDirection.UNKNOWN;
     public static int rotationRender = 0;
     public static SchematicWorld schematic = null;
@@ -373,6 +374,7 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void resetSettings() {
         super.resetSettings();
+        serverAllowsAE2 = false;
         DownloadHandler.INSTANCE.serverProtocolVersion = 0;
         DownloadHandler.INSTANCE.schematic = null;
 

@@ -123,7 +123,14 @@ public class BlockList {
             }
         }
 
+        refreshInventory(blockList, player);
+        return blockList;
+    }
+
+    public static void refreshInventory(List<WrappedItemStack> blockList, EntityPlayer player) {
         for (WrappedItemStack row : blockList) {
+            row.inventory = 0;
+            row.manualSubstitutes = 0;
             if (player.capabilities.isCreativeMode) {
                 row.inventory = -1;
             } else if (!BlockToItemStack.isPlayerHead(row.itemStack)) {
@@ -142,7 +149,6 @@ public class BlockList {
                 addKitchenDyeSubstitutes(blockList, player.inventory.mainInventory);
             }
         }
-        return blockList;
     }
 
     public static int getPlayerHeadStockRevision() {
@@ -199,7 +205,7 @@ public class BlockList {
         }
     }
 
-    private void addLooseBlockStock(List<WrappedItemStack> materials, ItemStack[] inventory) {
+    private static void addLooseBlockStock(List<WrappedItemStack> materials, ItemStack[] inventory) {
         for (WrappedItemStack row : materials) {
             if (row.pickedBlocksNeeded == 0 || !(row.itemStack.getItem() instanceof ItemBlock)) {
                 continue;
@@ -227,7 +233,7 @@ public class BlockList {
         return BlockToItemStack.matchesBlockStock(candidate, target) && !BlockToItemStack.matches(candidate, target);
     }
 
-    private void addKitchenDyeSubstitutes(List<WrappedItemStack> materials, ItemStack[] inventory) {
+    private static void addKitchenDyeSubstitutes(List<WrappedItemStack> materials, ItemStack[] inventory) {
         for (WrappedItemStack dye : materials) {
             if (dye.kitchenDyesNeeded == 0) {
                 continue;
@@ -279,6 +285,7 @@ public class BlockList {
         public int placed;
         public int total;
         public int inventory;
+        public int wireless = -1;
         private int manualSubstitutes;
         private int kitchenDyesNeeded;
         private int pickedBlocksNeeded;
@@ -348,8 +355,14 @@ public class BlockList {
                 getFormattedStackAmount(itemStack, this.total));
         }
 
+        public int missing() {
+            if (inventory == -1) return 0;
+            int afterInventory = Math.max(0, total - placed - inventory);
+            return Math.max(0, afterInventory - Math.max(0, wireless));
+        }
+
         public String getFormattedAmountRequired(final String reqstr, final String avastr) {
-            final int need = this.total - this.inventory - this.placed;
+            final int need = missing();
             if (this.inventory != -1 && need > 0) {
                 return String.format("\u00a7c%s:%s", reqstr, getFormattedStackAmount(itemStack, need));
             } else {

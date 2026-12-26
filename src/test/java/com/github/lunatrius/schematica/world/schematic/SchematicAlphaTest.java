@@ -43,8 +43,11 @@ import com.github.lunatrius.schematica.nbt.NBTHelper;
 import com.github.lunatrius.schematica.network.message.MessageCapabilities;
 import com.github.lunatrius.schematica.network.message.MessageDownloadBegin;
 import com.github.lunatrius.schematica.network.message.MessageDownloadChunk;
+import com.github.lunatrius.schematica.network.message.MessageMaterialRequest;
+import com.github.lunatrius.schematica.network.message.MessageMaterialStock;
 import com.github.lunatrius.schematica.proxy.ServerProxy;
 import com.github.lunatrius.schematica.reference.Constants;
+import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.world.storage.Schematic;
 
@@ -80,10 +83,23 @@ public class SchematicAlphaTest {
         runFixture("legacyChunkAfterBeginTimeout");
     }
 
+    @Test
+    public void printerAndMaterialsShareAuthorizedWirelessStock() throws Exception {
+        runFixture("wirelessStock");
+    }
+
+    @Test
+    public void materialPacketsLoadWithoutAE2() throws Exception {
+        runFixture("withoutAE2");
+    }
+
     private void runFixture(String name) throws Exception {
         // Forge's registry expects to be loaded by LaunchWrapper, including when no game is running.
-        final String[] entries = System.getProperty("java.class.path")
-            .split(File.pathSeparator);
+        final String[] entries = Arrays.stream(
+            System.getProperty("java.class.path")
+                .split(File.pathSeparator))
+            .filter(path -> !name.equals("withoutAE2") || !path.contains("Applied-Energistics-2-NH"))
+            .toArray(String[]::new);
         final URL[] classpath = new URL[entries.length];
         for (int i = 0; i < entries.length; i++) {
             classpath[i] = new File(entries[i]).toURI()
@@ -116,6 +132,26 @@ public class SchematicAlphaTest {
                     return gameDir;
                 }
             };
+        }
+
+        public static void withoutAE2(File gameDir) throws ReflectiveOperationException {
+            bootstrap(gameDir);
+            assertNull(
+                Fixture.class.getClassLoader()
+                    .getResource("appeng/api/AEApi.class"));
+            assertFalse(Mods.AE2);
+            ByteBuf packet = Unpooled.buffer();
+            new MessageMaterialRequest(1, MessageMaterialRequest.QUERY, 123).toBytes(packet);
+            new MessageMaterialRequest().fromBytes(packet);
+            new MessageMaterialStock(1, new int[] { 123 }, null).toBytes(packet.clear());
+            assertEquals(1, packet.readInt());
+            assertEquals(0, packet.readUnsignedByte());
+            packet.release();
+        }
+
+        public static void wirelessStock(File gameDir) throws ReflectiveOperationException {
+            bootstrap(gameDir);
+            com.github.lunatrius.schematica.handler.WirelessFixture.run();
         }
 
         public static void skullOwners(File gameDir) throws ReflectiveOperationException {

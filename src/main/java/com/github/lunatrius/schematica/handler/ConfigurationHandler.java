@@ -73,6 +73,8 @@ public class ConfigurationHandler {
     public static boolean destroyBlocks = DESTROY_BLOCKS_DEFAULT;
     public static boolean destroyInstantly = DESTROY_INSTANTLY_DEFAULT;
     public static boolean placeAdjacent = PLACE_ADJACENT_DEFAULT;
+    public static boolean useAE2;
+    public static boolean allowAE2;
     public static boolean[] swapSlots = SWAP_SLOTS_DEFAULT;
     public static final Queue<Integer> swapSlotsQueue = new ArrayDeque<>();
     public static File schematicDirectory = SCHEMATIC_DIRECTORY_DEFAULT;
@@ -230,6 +232,16 @@ public class ConfigurationHandler {
             Names.Config.PLACE_ADJACENT_DESC);
         propPlaceAdjacent.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.PLACE_ADJACENT);
         placeAdjacent = propPlaceAdjacent.getBoolean(PLACE_ADJACENT_DEFAULT);
+        useAE2 = configuration.getBoolean(
+            "useAE2",
+            Names.Config.Category.PRINTER,
+            false,
+            "Use a linked AE2 wireless terminal for missing printer blocks and Materials counts.");
+        allowAE2 = configuration.getBoolean(
+            "allowAE2",
+            Names.Config.Category.SERVER,
+            false,
+            "Allow authorized wireless terminal access for the printer and Materials screen.");
 
         swapSlotsQueue.clear();
         for (int i = 0; i < SWAP_SLOTS_DEFAULT.length; i++) {

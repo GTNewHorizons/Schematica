@@ -2,6 +2,7 @@ package com.github.lunatrius.schematica.client.gui.control;
 
 import java.io.File;
 import java.io.FileOutputStream;
+import java.util.ArrayList;
 import java.util.Formatter;
 import java.util.List;
 
@@ -18,6 +19,9 @@ import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.client.util.BlockList;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
+import com.github.lunatrius.schematica.handler.MaterialSource;
+import com.github.lunatrius.schematica.network.PacketHandler;
+import com.github.lunatrius.schematica.network.message.MessageMaterialRequest;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.reference.Reference;
@@ -28,6 +32,11 @@ import cpw.mods.fml.client.config.GuiUnicodeGlyphButton;
 public class GuiSchematicMaterials extends GuiScreenBase {
 
     private GuiSchematicMaterialsSlot guiSchematicMaterialsSlot;
+    private static int nextToken;
+    private int pendingToken;
+    private int refreshTicks;
+    private final List<BlockList.WrappedItemStack> pending = new ArrayList<>();
+    final boolean showWireless;
 
     private ItemStackSortType sortType = ItemStackSortType.fromString(ConfigurationHandler.sortType);
 
@@ -44,6 +53,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
     public GuiSchematicMaterials(GuiScreen guiScreen) {
         super(guiScreen);
         final Minecraft minecraft = Minecraft.getMinecraft();
+        showWireless = ConfigurationHandler.useAE2 && !minecraft.thePlayer.capabilities.isCreativeMode;
         final SchematicWorld schematic = ClientProxy.schematic;
         this.blockList = new BlockList().getList(minecraft.thePlayer, schematic, minecraft.theWorld);
         this.sortType.sort(this.blockList);
@@ -106,8 +116,52 @@ public class GuiSchematicMaterials extends GuiScreenBase {
     }
 
     @Override
+    public boolean doesGuiPauseGame() {
+        return !(showWireless && ClientProxy.serverAllowsAE2) && super.doesGuiPauseGame();
+    }
+
+    private void refreshWireless() {
+        // Expire a lost response. Hold row references, not sort indices, while a query is in flight.
+        if (!pending.isEmpty() || !ClientProxy.serverAllowsAE2) {
+            for (BlockList.WrappedItemStack row : blockList) row.wireless = -1;
+            BlockList.refreshInventory(blockList, mc.thePlayer);
+        }
+        pending.clear();
+        if (!ClientProxy.serverAllowsAE2) return;
+        int first = Math.max(0, guiSchematicMaterialsSlot.getAmountScrolled() / guiSchematicMaterialsSlot.slotHeight);
+        int end = Math.min(
+            blockList.size(),
+            first + Math.min(MessageMaterialRequest.MAX_ROWS, height / guiSchematicMaterialsSlot.slotHeight + 2));
+        for (int i = first; i < end; i++) {
+            BlockList.WrappedItemStack row = blockList.get(i);
+            if (MaterialSource.key(row.itemStack) >= 0) pending.add(row);
+        }
+        if (pending.isEmpty()) return;
+        pendingToken = ++nextToken;
+        int[] keys = pending.stream()
+            .mapToInt(row -> MaterialSource.key(row.itemStack))
+            .toArray();
+        PacketHandler.INSTANCE
+            .sendToServer(new MessageMaterialRequest(pendingToken, MessageMaterialRequest.QUERY, keys));
+    }
+
+    public void acceptStock(int token, int[] counts) {
+        if (token != pendingToken || pending.isEmpty() || mc.thePlayer == null) return;
+        for (BlockList.WrappedItemStack row : blockList) row.wireless = -1;
+        if (ClientProxy.serverAllowsAE2 && counts.length == pending.size()) {
+            for (int i = 0; i < counts.length; i++) pending.get(i).wireless = counts[i];
+        }
+        pending.clear();
+        BlockList.refreshInventory(blockList, mc.thePlayer);
+    }
+
+    @Override
     public void updateScreen() {
         super.updateScreen();
+        if (showWireless && this.mc.thePlayer != null && refreshTicks-- <= 0) {
+            refreshTicks = 19;
+            refreshWireless();
+        }
         final int revision = BlockList.getPlayerHeadStockRevision();
         if (this.playerHeadStockRevision != revision && this.mc.thePlayer != null) {
             this.playerHeadStockRevision = revision;

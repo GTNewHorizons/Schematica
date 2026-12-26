@@ -260,10 +260,6 @@ public class BlockToItemStack {
     /** Compares base placement state once both locations have the same block. */
     public static boolean matchesSavedState(Block block, EntityPlayer player, World world, int x, int y, int z,
         World schematic, int localX, int localY, int localZ) {
-        if (Mods.LITTLE_TILES && LittleTilesSupport.isTileBlock(block)) {
-            return LittleTilesSupport
-                .matches(world.getTileEntity(x, y, z), schematic.getTileEntity(localX, localY, localZ));
-        }
         final int savedMetadata = schematic.getBlockMetadata(localX, localY, localZ);
         if (!matchesMetadata(block, world.getBlockMetadata(x, y, z), savedMetadata)
             || !matchesPaint(block, world, x, y, z, schematic, localX, localY, localZ)) {

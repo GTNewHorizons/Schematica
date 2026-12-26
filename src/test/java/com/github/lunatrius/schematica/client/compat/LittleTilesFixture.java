@@ -6,8 +6,12 @@ import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
+import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import net.minecraft.entity.player.EntityPlayer;
@@ -18,14 +22,19 @@ import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.IChatComponent;
 
 import com.creativemd.littletiles.LittleTiles;
+import com.creativemd.littletiles.client.util3d.Mesh3dUtil;
 import com.creativemd.littletiles.common.items.ItemBlockTiles;
+import com.creativemd.littletiles.common.placement.LittleTilePlacementPlan;
 import com.creativemd.littletiles.common.tileentity.TileEntityLittleTiles;
 import com.creativemd.littletiles.common.utils.LittleTile;
 import com.creativemd.littletiles.common.utils.LittleTileBlock;
 import com.creativemd.littletiles.common.utils.LittleTileBlockColored;
 import com.creativemd.littletiles.common.utils.LittleTileBlockPos;
+import com.creativemd.littletiles.common.utils.LittleTileCutoutInfo;
+import com.creativemd.littletiles.common.utils.LittleTilePreview;
 import com.creativemd.littletiles.common.utils.PlacementHelper;
 import com.creativemd.littletiles.common.utils.small.LittleTileBox;
+import com.creativemd.littletiles.common.utils.small.LittleTileVec;
 import com.creativemd.littletiles.utils.PreviewTile;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.world.storage.Schematic;
@@ -71,9 +80,11 @@ public final class LittleTilesFixture {
             new ItemBlockTiles(LittleTiles.blockTile));
         LittleTile.registerLittleTile(LittleTileBlock.class, "BlockTileBlock");
         LittleTile.registerLittleTile(LittleTileBlockColored.class, "BlockTileColored");
+        Mesh3dUtil.initializeMeshes();
         final LittleTilesFixture fixture = new LittleTilesFixture();
         fixture.comparesEveryTile();
         fixture.placesTilesExactly();
+        fixture.placesPiecesOfTilesSpanningBlocks();
     }
 
     private void comparesEveryTile() {
@@ -84,10 +95,13 @@ public final class LittleTilesFixture {
             colored(0, 8, 0, 16, 8, 16, 0xFF0000),
             slope(11, 0, 11, 4, 4, 4));
         final TileEntityLittleTiles placed = block(tile(11, 0, 1, 4, 4, 4), colored(0, 8, 0, 16, 8, 16, 0x0000FF));
-        assertTrue(LittleTilesSupport.matches(copy(expected), expected));
-        assertFalse(LittleTilesSupport.matches(null, expected));
-        assertFalse(LittleTilesSupport.matches(placed, expected));
-        assertFalse(LittleTilesSupport.matches(expected, placed)); // extra tiles are wrong too
+        assertTrue(matches(copy(expected), expected));
+        assertFalse(matches(null, expected));
+        assertFalse(matches(placed, expected));
+        assertEquals(
+            1,
+            LittleTilesSupport.getUnmatchedBoxes(placed, expected)
+                .size()); // the blue tile is extra
         assertEquals(
             4,
             LittleTilesSupport.getMissingTiles(expected, placed)
@@ -128,6 +142,68 @@ public final class LittleTilesFixture {
         final LittleTile offGrid = tile(6, 6, 6, 4, 4, 4);
         assertNull(LittleTilesSupport.findPosition(hammered(4, 4, 4), 4, 0, 0, 0, offGrid));
         assertNotNull(LittleTilesSupport.findPosition(offGrid.getDrop(), 4, 0, 0, 0, offGrid));
+    }
+
+    /** LittleTiles saves a tile that crosses block borders as a separate piece in each block. */
+    private void placesPiecesOfTilesSpanningBlocks() throws ReflectiveOperationException {
+        assertEquals(4, assertPiecesPlacedExactly(tile(0, 0, 0, 16, 8, 16), 8, 0, 8));
+        assertEquals(8, assertPiecesPlacedExactly(tile(0, 0, 0, 16, 16, 16), 8, 8, 8));
+        assertEquals(6, assertPiecesPlacedExactly(slope(0, 0, 0, 32, 16, 32), 8, 0, 0));
+    }
+
+    private int assertPiecesPlacedExactly(LittleTile big, int x, int y, int z) throws ReflectiveOperationException {
+        final Map<ChunkCoordinates, LittleTile> pieces = split(big.getDrop(), new LittleTileVec(x, y, z));
+        for (LittleTile piece : pieces.values()) {
+            final LittleTileBlockPos pos = LittleTilesSupport.findPosition(piece.getDrop(), 1, 0, 0, 0, piece);
+            assertNotNull(pos);
+            final Map<ChunkCoordinates, LittleTile> placed = split(
+                PlacementHelper.getPreviewTiles(this.player, piece.getDrop(), pos, true)
+                    .get(0));
+            assertEquals(1, placed.size());
+            assertTrue(matches(block(placed.get(new ChunkCoordinates(0, 0, 0))), block(piece)));
+        }
+        return pieces.size();
+    }
+
+    private static Map<ChunkCoordinates, LittleTile> split(ItemStack held, LittleTileVec offset)
+        throws ReflectiveOperationException {
+        final LittleTilePreview preview = ((ItemBlockTiles) held.getItem()).getLittlePreview(held)
+            .get(0);
+        preview.box.addOffset(offset);
+        return split(new PreviewTile(preview.box, preview));
+    }
+
+    /** What LittleTiles' placement leaves in each block, starting at the origin. */
+    private static Map<ChunkCoordinates, LittleTile> split(PreviewTile tile) throws ReflectiveOperationException {
+        final Method createFragment = LittleTilePlacementPlan.class
+            .getDeclaredMethod("createFragment", ChunkCoordinates.class, PreviewTile.class);
+        createFragment.setAccessible(true);
+        final LittleTilePlacementPlan plan = new LittleTilePlacementPlan();
+        final LittleTilePlacementPlan.SplitPreviewMap parts = new LittleTilePlacementPlan.SplitPreviewMap();
+        assertTrue(tile.split(parts, 0, 0, 0));
+        final Map<ChunkCoordinates, LittleTile> pieces = new HashMap<>();
+        for (Map.Entry<ChunkCoordinates, ArrayList<PreviewTile>> part : parts.entrySet()) {
+            final PreviewTile piece = part.getValue()
+                .get(0);
+            final Object fragment = createFragment.invoke(plan, part.getKey(), piece);
+            if (fragment == null) continue; // a shape can miss a block completely
+            final Field cutout = fragment.getClass()
+                .getDeclaredField("cutout");
+            cutout.setAccessible(true);
+            final LittleTile placed = load((NBTTagCompound) piece.preview.nbt.copy());
+            placed.boundingBox = piece.box;
+            placed.updateCorner();
+            placed.setCutoutInfo((LittleTileCutoutInfo) cutout.get(fragment));
+            pieces.put(part.getKey(), placed);
+        }
+        return pieces;
+    }
+
+    private static boolean matches(TileEntityLittleTiles block, TileEntityLittleTiles other) {
+        return LittleTilesSupport.getUnmatchedBoxes(block, other)
+            .isEmpty()
+            && LittleTilesSupport.getUnmatchedBoxes(other, block)
+                .isEmpty();
     }
 
     private void assertPlacedExactly(LittleTile target, ItemStack held) {

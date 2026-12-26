@@ -5,14 +5,18 @@ import java.util.List;
 import java.util.function.BiConsumer;
 
 import net.minecraft.block.Block;
+import net.minecraft.client.renderer.RenderBlocks;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraft.nbt.NBTTagCompound;
 import net.minecraft.tileentity.TileEntity;
+import net.minecraft.util.AxisAlignedBB;
+import net.minecraft.world.IBlockAccess;
 import net.minecraft.world.World;
 import net.minecraftforge.common.util.ForgeDirection;
 
 import com.creativemd.creativecore.common.packet.PacketHandler;
+import com.creativemd.littletiles.client.render.LittleTilesBlockRenderHelper;
 import com.creativemd.littletiles.common.blocks.BlockTile;
 import com.creativemd.littletiles.common.items.ItemBlockTiles;
 import com.creativemd.littletiles.common.material.LittleMaterial;
@@ -26,6 +30,7 @@ import com.creativemd.littletiles.common.utils.LittleTileCutoutInfo;
 import com.creativemd.littletiles.common.utils.LittleTilePlaceMode;
 import com.creativemd.littletiles.common.utils.LittleTilePreview;
 import com.creativemd.littletiles.common.utils.LittleTileTileEntity;
+import com.creativemd.littletiles.common.utils.LittleTilesCubeObject;
 import com.creativemd.littletiles.common.utils.PlacementHelper;
 import com.creativemd.littletiles.common.utils.PlacementSetting;
 import com.creativemd.littletiles.common.utils.small.LittleTileBox;
@@ -102,21 +107,36 @@ public final class LittleTilesSupport {
         return tile instanceof TileEntityLittleTiles tiles ? new ArrayList<>(tiles.getTiles()) : new ArrayList<>();
     }
 
-    public static boolean matches(TileEntity placed, TileEntity schematic) {
-        final List<LittleTile> actual = getTiles(placed);
-        for (LittleTile tile : getTiles(schematic)) {
-            if (!removeMatch(actual, tile)) {
-                return false;
-            }
-        }
-        return actual.isEmpty();
+    /** The tiles of one block that the other block doesn't have. */
+    public static List<LittleTile> getUnmatchedTiles(TileEntity tile, TileEntity other) {
+        final List<LittleTile> unmatched = getTiles(tile);
+        final List<LittleTile> candidates = getTiles(other);
+        unmatched.removeIf(target -> removeMatch(candidates, target));
+        return unmatched;
     }
 
     public static List<LittleTile> getMissingTiles(TileEntity schematic, TileEntity placed) {
-        final List<LittleTile> actual = getTiles(placed);
-        final List<LittleTile> missing = getTiles(schematic);
-        missing.removeIf(tile -> !isPrintable(tile) || removeMatch(actual, tile));
+        final List<LittleTile> missing = getUnmatchedTiles(schematic, placed);
+        missing.removeIf(tile -> !isPrintable(tile));
         return missing;
+    }
+
+    /** The box of every unmatched tile, relative to the block. */
+    public static List<AxisAlignedBB> getUnmatchedBoxes(TileEntity tile, TileEntity other) {
+        final List<AxisAlignedBB> boxes = new ArrayList<>();
+        for (LittleTile unmatched : getUnmatchedTiles(tile, other)) {
+            boxes.add(unmatched.boundingBox.getBox());
+        }
+        return boxes;
+    }
+
+    public static void renderMissingTiles(IBlockAccess schematic, TileEntity placed, Block block, int x, int y, int z,
+        RenderBlocks renderer) {
+        final ArrayList<LittleTilesCubeObject> cubes = new ArrayList<>();
+        for (LittleTile tile : getUnmatchedTiles(schematic.getTileEntity(x, y, z), placed)) {
+            cubes.addAll(tile.getRenderingCubes());
+        }
+        LittleTilesBlockRenderHelper.renderCubes(schematic, cubes, x, y, z, block, renderer, null);
     }
 
     public static void addMaterials(TileEntity schematic, TileEntity placed, BiConsumer<ItemStack, Boolean> add) {

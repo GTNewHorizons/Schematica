@@ -33,6 +33,6 @@ dependencies {
     testImplementation('com.github.GTNewHorizons:ModularUI2:2.3.92-1.7.10:dev') { transitive = false }
     testRuntimeOnly('com.github.GTNewHorizons:Chisel:2.18.1-GTNH:dev') { transitive = false }
     testRuntimeOnly('com.github.GTNewHorizons:GTNHLib:0.11.48:dev') { transitive = false }
-    testRuntimeOnly('it.unimi.dsi:fastutil:8.5.15')
+    testImplementation('it.unimi.dsi:fastutil:8.5.15')
     testRuntimeOnly('org.joml:joml:1.10.8')
 }

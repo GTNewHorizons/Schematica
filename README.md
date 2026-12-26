@@ -11,7 +11,7 @@ With AE2 installed, enable `server.allowAE2` and `server.printerEnabled` on the 
 
 In survival, the printer uses carried stock first. For ordinary untagged block items it can request **one** exact item at a time into an empty swap-enabled hotbar slot or main inventory slot. Leave a printer swap slot enabled. Placement still uses the normal printer; if it fails, the item stays in your inventory. Each pull costs one AE from the terminal. If the slot fills during extraction, the item waits for inventory space. If the terminal could not pay, the next authorized pull pays for that item instead of extracting another.
 
-Materials shows carried and simulated extractable AE2 stock separately for visible rows. Required is the amount left after placed blocks, inventory and available wireless stock. Counts refresh about once per second and do not reserve items or use power. Unsupported items (including tagged items), missing server support or lost access show AE2 as unavailable; only carried stock counts then.
+Materials shows carried and simulated extractable AE2 stock separately for visible rows. Required is the amount left after placed blocks, inventory and available wireless stock. Counts refresh about once per second and do not reserve items or use power. Only ordinary block placements can use wireless stock. Attachments such as Carpenter’s covers still require carried items, even when they share a row with an ordinary block. Unsupported items (including tagged items), missing server support or lost access show AE2 as unavailable.
 
 ### Schematic compatibility
 

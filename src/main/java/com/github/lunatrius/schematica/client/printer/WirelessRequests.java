@@ -9,10 +9,12 @@ final class WirelessRequests {
     private final Map<Integer, Integer> attempts = new HashMap<>();
     private int tick;
     private int nextSend;
+    private boolean waiting;
     private int interval = 4;
     private int candidate = -1;
     private int oldest;
 
+    // Replacing a schematic resets priorities, not an outstanding inventory transaction.
     void clear() {
         attempts.clear();
         nextSend = 0;
@@ -20,12 +22,13 @@ final class WirelessRequests {
         candidate = -1;
     }
 
-    void begin(int now) {
+    boolean begin(int now) {
         // Discard old attempts on respawn or after five seconds without requests.
         if (now < tick || (nextSend != 0 && now - nextSend > 100)) clear();
         tick = now;
         candidate = -1;
         oldest = Integer.MAX_VALUE;
+        return !waiting;
     }
 
     void missing(int key) {
@@ -45,14 +48,18 @@ final class WirelessRequests {
     }
 
     // Slow the entire queue, so a slower server doesn't reject the same keys on each pass.
-    void backOff() {
-        interval = Math.min(20, interval * 2);
-        nextSend = tick + interval;
+    void complete(boolean busy) {
+        waiting = false;
+        if (busy) {
+            interval = Math.min(20, interval * 2);
+            nextSend = tick + interval;
+        }
     }
 
     int take() {
         int key = candidate;
         if (key >= 0) {
+            waiting = true;
             attempts.put(key, tick);
             nextSend = tick + interval;
             candidate = -1;

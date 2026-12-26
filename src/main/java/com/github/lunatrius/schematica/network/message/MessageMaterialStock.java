@@ -44,8 +44,8 @@ public class MessageMaterialStock implements IMessage, IMessageHandler<MessageMa
     @Override
     public IMessage onMessage(MessageMaterialStock reply, MessageContext ctx) {
         if (reply.counts == null) return null;
-        if (reply.token == MessageMaterialRequest.BUSY) {
-            SchematicPrinter.INSTANCE.slowMaterialRequests();
+        if (reply.token < 0) {
+            SchematicPrinter.INSTANCE.materialRequestComplete(reply.token == MessageMaterialRequest.BUSY);
         } else if (Minecraft.getMinecraft().currentScreen instanceof GuiSchematicMaterials screen) {
             screen.acceptStock(reply.token, reply.counts);
         }

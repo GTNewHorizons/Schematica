@@ -18,7 +18,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     public boolean isLoadEnabled;
     private int downloadProtocolVersion;
     // Optional tagged byte pairs follow the legacy flags and download version.
-    private static final int AE2_V1 = 0xA1;
+    private static final int AE2_WITH_ACK = 0xA2;
     public boolean allowsAE2;
 
     public MessageCapabilities withAE2(boolean enabled) {
@@ -47,7 +47,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         while (buf.readableBytes() >= 2) {
             int tag = buf.readUnsignedByte();
             int value = buf.readUnsignedByte();
-            if (tag == AE2_V1) allowsAE2 = isPrinterEnabled && value == 1;
+            if (tag == AE2_WITH_ACK) allowsAE2 = isPrinterEnabled && value == 1;
         }
     }
 
@@ -57,7 +57,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         buf.writeBoolean(this.isSaveEnabled);
         buf.writeBoolean(this.isLoadEnabled);
         buf.writeByte(this.downloadProtocolVersion);
-        if (allowsAE2) buf.writeByte(AE2_V1)
+        if (allowsAE2) buf.writeByte(AE2_WITH_ACK)
             .writeByte(1);
     }
 

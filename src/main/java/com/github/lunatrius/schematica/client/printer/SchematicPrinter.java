@@ -91,8 +91,8 @@ public class SchematicPrinter {
         }
     }
 
-    public void slowMaterialRequests() {
-        requestedStock.backOff();
+    public void materialRequestComplete(boolean busy) {
+        requestedStock.complete(busy);
     }
 
     public boolean print() {
@@ -100,7 +100,8 @@ public class SchematicPrinter {
         final World world = this.minecraft.theWorld;
         if (ConfigurationHandler.useAE2 && ClientProxy.serverAllowsAE2
             && this.minecraft.currentScreen instanceof GuiSchematicMaterials) return true;
-        requestedStock.begin(player.ticksExisted);
+        // A predicted hotbar swap must not overtake the server's inventory update for a withdrawal.
+        if (!requestedStock.begin(player.ticksExisted)) return true;
         final PrinterInteraction interaction = new PrinterInteraction(
             world,
             player,

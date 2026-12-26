@@ -1,6 +1,8 @@
 package com.github.lunatrius.schematica.client.printer;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -15,7 +17,10 @@ public class WirelessRequestsTest {
                 queue.begin(tick);
                 for (int key = 1; key <= 5; key++) queue.missing(key);
                 int key = queue.take();
-                if (key >= 0) assertEquals(sent++ % 5 + 1, key);
+                if (key >= 0) {
+                    assertEquals(sent++ % 5 + 1, key);
+                    queue.complete(false);
+                }
             }
             assertEquals(interval == 3 ? 5 : 10, sent);
         }
@@ -24,20 +29,21 @@ public class WirelessRequestsTest {
     @Test
     public void slowerServerStillAcceptsEveryKey() {
         for (int scan : new int[] { 1, 3 }) {
-            for (int delay : new int[] { 9, 13 }) {
+            for (int delay : new int[] { 1, 9, 13 }) {
                 WirelessRequests queue = new WirelessRequests();
                 int accepted = 0, previous = -4;
-                boolean[] busy = new boolean[240];
-                for (int tick = 0; tick < busy.length - delay; tick++) {
-                    if (busy[tick]) queue.backOff();
-                    if (tick % scan != 0) continue;
-                    queue.begin(tick);
+                int reply = -1;
+                boolean busy = false;
+                for (int tick = 0; tick < 240; tick++) {
+                    if (tick == reply) queue.complete(busy);
+                    if (tick % scan != 0 || !queue.begin(tick)) continue;
                     for (int key = 1; key <= 4; key++) queue.missing(key);
                     int key = queue.take();
                     if (key < 0) continue;
                     int serverTick = tick / 2;
-                    if (serverTick - previous < 4) busy[tick + delay] = true;
-                    else {
+                    reply = tick + delay;
+                    busy = serverTick - previous < 4;
+                    if (!busy) {
                         previous = serverTick;
                         accepted |= 1 << key;
                     }
@@ -53,10 +59,15 @@ public class WirelessRequestsTest {
         queue.begin(72000);
         queue.missing(7);
         assertEquals(7, queue.take());
-        queue.begin(0);
+        assertFalse(queue.begin(72120)); // even a long server stall must not unlock inventory swaps
+        queue.clear(); // replacing the schematic is not a server acknowledgement
+        assertFalse(queue.begin(0));
+        queue.complete(false);
+        assertTrue(queue.begin(0));
         queue.missing(7);
         assertEquals(7, queue.take());
-        queue.begin(1);
+        queue.complete(false);
+        assertTrue(queue.begin(1));
         queue.missing(8);
         assertEquals(-1, queue.take());
         queue.begin(4);

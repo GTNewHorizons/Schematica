@@ -4,6 +4,8 @@ import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.item.ItemStack;
 import net.minecraftforge.common.util.ForgeDirection;
 
+import com.github.lunatrius.schematica.reference.Reference;
+
 import appeng.api.AEApi;
 import appeng.api.config.Actionable;
 import appeng.api.config.SecurityPermissions;
@@ -19,7 +21,7 @@ import appeng.api.networking.security.ISecurityGrid;
 import appeng.api.networking.security.ISecurityProvider;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
-import appeng.api.storage.IMEInventory;
+import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IStorageHelper;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.util.DimensionalCoord;
@@ -33,10 +35,10 @@ public final class WirelessStock extends MaterialSource {
     private final PlayerSource source;
     private final IWirelessTermHandler handler;
     private final ItemStack terminal;
-    private final IMEInventory<IAEItemStack> items;
+    private final IMEMonitor<IAEItemStack> items;
 
     private WirelessStock(IStorageHelper stacks, PlayerSource source, IWirelessTermHandler handler, ItemStack terminal,
-        IMEInventory<IAEItemStack> items) {
+        IMEMonitor<IAEItemStack> items) {
         this.stacks = stacks;
         this.source = source;
         this.handler = handler;
@@ -114,7 +116,17 @@ public final class WirelessStock extends MaterialSource {
 
     @Override
     protected boolean charge() {
-        return handler.hasInfinityPower(terminal) || handler.usePower(source.player, 1, terminal);
+        // Storage listeners can replace the terminal during extraction. Don't debit a discarded copy.
+        for (ItemStack carried : source.player.inventory.mainInventory) {
+            if (carried != terminal || carried.stackSize <= 0) continue;
+            try {
+                return handler.hasInfinityPower(terminal) || handler.usePower(source.player, 1, terminal);
+            } catch (RuntimeException e) {
+                Reference.logger.error("Wireless terminal debit failed; keeping the extracted item pending", e);
+                return false;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -123,6 +135,14 @@ public final class WirelessStock extends MaterialSource {
         IAEItemStack result = items.extractItems(request, simulate ? Actionable.SIMULATE : Actionable.MODULATE, source);
         if (result == null || result.getStackSize() <= 0) return null;
         ItemStack stock = result.getItemStack();
+        if (simulate && stock.stackSize > 1) {
+            // Simulation can visit a subnet through multiple buses. Its deduplicated listing is a cap,
+            // never proof that the player can extract anything.
+            IAEItemStack listed = items.getStorageList()
+                .findPrecise(request);
+            if (listed == null) return null;
+            stock.stackSize = (int) Math.min(stock.stackSize, listed.getStackSize());
+        }
         if (simulate && !handler.hasInfinityPower(terminal)) {
             // One AE per item. Simulating must not drain the terminal or count more items than it can power.
             int low = 0, high = stock.stackSize;

@@ -42,6 +42,7 @@ import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IStorageHelper;
 import appeng.api.storage.data.IAEItemStack;
+import appeng.api.storage.data.IItemList;
 import appeng.api.util.DimensionalCoord;
 import appeng.api.util.IReadOnlyCollection;
 import io.netty.buffer.ByteBuf;
@@ -67,7 +68,7 @@ public final class WirelessFixture {
         }
     };
     private boolean online = true, powered = true, active = true;
-    private boolean fillDuringExtraction, refuseExtraction, refuseCharge;
+    private boolean fillDuringExtraction, refuseExtraction, refuseCharge, replaceTerminal, throwOnDebit;
     private boolean securityReady = true, providerPresent = true;
     private SecurityPermissions denied;
     private int extractable = 4, charge = 10;
@@ -86,10 +87,15 @@ public final class WirelessFixture {
 
     private WirelessFixture() {
         player.setPosition(3.99, 0, 0);
+        player.inventory.mainInventory[1] = new ItemStack(Blocks.dirt);
         terminal = stub(IWirelessTermHandler.class, (name, args) -> switch (name) {
             case "hasInfinityPower" -> false;
             case "hasPower" -> charge >= (Double) args[1];
-            case "usePower" -> !refuseCharge && --charge >= 0;
+            case "usePower" -> {
+                assertSame(player.inventory.mainInventory[1], args[2]);
+                if (throwOnDebit) throw new IllegalStateException("terminal failure");
+                yield !refuseCharge && --charge >= 0;
+            }
             default -> throw new AssertionError(name);
         });
         IEnergyGrid power = stub(IEnergyGrid.class, (name, args) -> powered);
@@ -121,7 +127,9 @@ public final class WirelessFixture {
             IReadOnlyCollection.class,
             (name, args) -> Collections.singleton(ISecurityProvider.class)
                 .iterator());
+        IItemList<?> listing = stub(IItemList.class, (name, args) -> wrap(new ItemStack(Blocks.wool, extractable, 2)));
         IMEMonitor<?> monitor = stub(IMEMonitor.class, (name, args) -> {
+            if (name.equals("getStorageList")) return listing;
             PlayerSource source = (PlayerSource) args[2];
             assertSame(player, source.player);
             assertSame(access, source.via);
@@ -129,13 +137,16 @@ public final class WirelessFixture {
             if (!request.getItemStack()
                 .isItemEqual(new ItemStack(Blocks.wool, 1, 2))) return null;
             assertEquals("extractItems", name);
-            int count = (int) Math.min(request.getStackSize(), extractable);
+            // Two readable storage buses reach the same subnet. Only the listing deduplicates it.
+            int count = (int) Math
+                .min(request.getStackSize(), args[1] == Actionable.SIMULATE ? 2 * extractable : extractable);
             if (args[1] == Actionable.MODULATE) {
                 if (refuseExtraction) return null;
                 extractable -= count;
+                if (replaceTerminal) player.inventory.mainInventory[1] = player.inventory.mainInventory[1].copy();
                 if (fillDuringExtraction) {
                     for (int i = 0; i < player.inventory.mainInventory.length; i++) {
-                        player.inventory.mainInventory[i] = new ItemStack(Blocks.dirt, 64);
+                        if (i != 1) player.inventory.mainInventory[i] = new ItemStack(Blocks.dirt, 64);
                     }
                 }
             }
@@ -162,13 +173,13 @@ public final class WirelessFixture {
 
     private MaterialSource connect() {
         IStorageHelper stacks = stub(IStorageHelper.class, (name, args) -> wrap((ItemStack) args[0]));
-        return WirelessStock.connect(player, terminal, new ItemStack(Blocks.dirt), access, stacks);
+        return WirelessStock.connect(player, terminal, player.inventory.mainInventory[1], access, stacks);
     }
 
     private void refresh(WrappedItemStack row) {
         BlockList.refreshInventory(Collections.singletonList(row), player);
         ByteBuf reply = Unpooled.buffer();
-        new MessageMaterialStock(1, new int[] { MaterialSource.key(row.itemStack) }, connect()).toBytes(reply);
+        new MessageMaterialStock(1, new int[] { row.wirelessKey() }, connect()).toBytes(reply);
         MessageMaterialStock decoded = new MessageMaterialStock();
         decoded.fromBytes(reply);
         decoded.toBytes(reply.clear());
@@ -188,6 +199,25 @@ public final class WirelessFixture {
         assertFalse(caps.allowsAE2);
         buf.release();
         new WirelessFixture().checkStock();
+        new WirelessFixture().checkDebitRecovery();
+    }
+
+    private void checkDebitRecovery() {
+        int key = MaterialSource.key(new ItemStack(Blocks.wool, 1, 2));
+        replaceTerminal = true;
+        connect().supply(player, key, 5);
+        assertEquals(3, extractable);
+        assertEquals(10, charge);
+        assertNull(player.inventory.mainInventory[5]);
+        replaceTerminal = false;
+        throwOnDebit = true;
+        connect().supply(player, key, 5);
+        assertNull(player.inventory.mainInventory[5]);
+        throwOnDebit = false;
+        connect().supply(player, key, 5);
+        assertEquals(1, player.inventory.mainInventory[5].stackSize);
+        assertEquals(3, extractable);
+        assertEquals(9, charge);
     }
 
     private void checkStock() {
@@ -196,6 +226,21 @@ public final class WirelessFixture {
         ItemStack tagged = wool.copy();
         tagged.setTagCompound(new NBTTagCompound());
         assertEquals(-1, MaterialSource.key(tagged));
+        WrappedItemStack cover = new WrappedItemStack(wool);
+        cover.total++; // attachment only, no ordinary placement
+        assertEquals(-1, cover.wirelessKey());
+        assertEquals(1, cover.missing());
+        WrappedItemStack mixed = new WrappedItemStack(wool, 0, 1);
+        mixed.total++; // one ordinary placement and one cover
+        refresh(mixed);
+        assertEquals(4, mixed.wireless);
+        assertEquals(1, mixed.missing());
+        tagged.getTagCompound()
+            .setInteger("custom", 1);
+        player.inventory.mainInventory[2] = tagged;
+        refresh(mixed);
+        assertEquals(1, mixed.inventory);
+        assertEquals(1, mixed.missing()); // loose and wireless stock cannot both fill the same block
         WrappedItemStack row = new WrappedItemStack(wool, 3, 11);
         player.inventory.mainInventory[2] = new ItemStack(Blocks.wool, 2, 2);
         refresh(row);

@@ -19,7 +19,6 @@ import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.client.util.BlockList;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
-import com.github.lunatrius.schematica.handler.MaterialSource;
 import com.github.lunatrius.schematica.network.PacketHandler;
 import com.github.lunatrius.schematica.network.message.MessageMaterialRequest;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
@@ -141,7 +140,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
             first + Math.min(MessageMaterialRequest.MAX_ROWS, height / guiSchematicMaterialsSlot.slotHeight + 2));
         for (int i = first; i < end; i++) {
             BlockList.WrappedItemStack row = blockList.get(i);
-            if (MaterialSource.key(row.itemStack) >= 0) pending.add(row);
+            if (row.wirelessKey() >= 0) pending.add(row);
         }
         if (pending.isEmpty()) {
             for (BlockList.WrappedItemStack row : blockList) row.wireless = -1;
@@ -150,7 +149,7 @@ public class GuiSchematicMaterials extends GuiScreenBase {
         pendingSince = 0;
         pendingToken = ++nextToken & Integer.MAX_VALUE;
         int[] keys = pending.stream()
-            .mapToInt(row -> MaterialSource.key(row.itemStack))
+            .mapToInt(BlockList.WrappedItemStack::wirelessKey)
             .toArray();
         PacketHandler.INSTANCE
             .sendToServer(new MessageMaterialRequest(pendingToken, MessageMaterialRequest.QUERY, keys));

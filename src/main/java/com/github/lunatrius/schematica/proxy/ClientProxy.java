@@ -375,6 +375,7 @@ public class ClientProxy extends CommonProxy {
     public void resetSettings() {
         super.resetSettings();
         serverAllowsAE2 = false;
+        SchematicPrinter.INSTANCE.materialRequestComplete(false);
         DownloadHandler.INSTANCE.serverProtocolVersion = 0;
         DownloadHandler.INSTANCE.schematic = null;
 

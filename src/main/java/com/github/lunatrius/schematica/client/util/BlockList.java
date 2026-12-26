@@ -22,6 +22,7 @@ import com.github.lunatrius.schematica.client.compat.CookingForBlockheadsSupport
 import com.github.lunatrius.schematica.client.compat.EnderIOSlabSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
+import com.github.lunatrius.schematica.handler.MaterialSource;
 import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Reference;
 
@@ -130,6 +131,7 @@ public class BlockList {
     public static void refreshInventory(List<WrappedItemStack> blockList, EntityPlayer player) {
         for (WrappedItemStack row : blockList) {
             row.inventory = 0;
+            row.looseStock = 0;
             row.manualSubstitutes = 0;
             if (player.capabilities.isCreativeMode) {
                 row.inventory = -1;
@@ -225,7 +227,8 @@ public class BlockList {
                     available -= Math.min(material.inventory, material.total - material.placed);
                 }
             }
-            row.inventory += Math.min(Math.max(available, 0), row.pickedBlocksNeeded);
+            row.looseStock = Math.min(Math.max(available, 0), row.pickedBlocksNeeded);
+            row.inventory += row.looseStock;
         }
     }
 
@@ -289,6 +292,7 @@ public class BlockList {
         private int manualSubstitutes;
         private int kitchenDyesNeeded;
         private int pickedBlocksNeeded;
+        private int looseStock;
 
         public WrappedItemStack(final ItemStack itemStack) {
             this(itemStack, 0, 0);
@@ -298,6 +302,7 @@ public class BlockList {
             this.itemStack = itemStack;
             this.placed = placed;
             this.total = total;
+            this.pickedBlocksNeeded = total - placed;
         }
 
         public String getItemStackDisplayName() {
@@ -355,10 +360,20 @@ public class BlockList {
                 getFormattedStackAmount(itemStack, this.total));
         }
 
+        public int wirelessKey() {
+            if (pickedBlocksNeeded == 0 && total > placed) return -1;
+            if (Mods.CARPENTERS_BLOCKS
+                && CarpentersBlocksSupport.usesSpecialPlacement(Block.getBlockFromItem(itemStack.getItem()))) return -1;
+            if (Mods.ARCHITECTURE_CRAFT && ArchitectureCraftSupport.isShapeItem(itemStack)) return -1;
+            return MaterialSource.key(itemStack);
+        }
+
         public int missing() {
             if (inventory == -1) return 0;
-            int afterInventory = Math.max(0, total - placed - inventory);
-            return Math.max(0, afterInventory - Math.max(0, wireless));
+            // Covers and other attachments can share a row with building blocks. Only ordinary
+            // placements can use loose carried stock or a wireless withdrawal, never both for one cell.
+            int usable = Math.min(pickedBlocksNeeded - looseStock, Math.max(0, wireless));
+            return Math.max(0, total - placed - inventory - usable);
         }
 
         public String getFormattedAmountRequired(final String reqstr, final String avastr) {

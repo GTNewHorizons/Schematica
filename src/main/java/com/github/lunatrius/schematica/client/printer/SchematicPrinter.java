@@ -42,15 +42,22 @@ public class SchematicPrinter {
     private final ArchitectureCraftPrinter architectureCraft = new ArchitectureCraftPrinter();
 
     private int placementRadius = PlacementCube.DEFAULT_RADIUS;
+    private int placementsPerTick = PlacementCube.DEFAULT_PER_TICK;
     private final PlacementScan scan = new PlacementScan();
     private boolean isEnabled;
     private boolean isPrinting;
     private SchematicWorld schematic;
     private byte[][][] retryDelay;
 
-    public void setPlacementRadius(int radius) {
+    public void setPlacementLimits(int radius, int perTick) {
         placementRadius = radius;
+        placementsPerTick = perTick;
         scan.reset();
+    }
+
+    /** Don't start another pass until the server's inventory updates for the previous one arrive. */
+    public boolean isWaitingForServer() {
+        return scan.waiting();
     }
 
     public void placementComplete() {
@@ -101,11 +108,14 @@ public class SchematicPrinter {
     }
 
     public boolean print() {
-        // Never swap or reuse a slot until the server's inventory updates for the previous click arrive.
-        if (scan.waiting()) return true;
         final EntityClientPlayerMP player = this.minecraft.thePlayer;
         final World world = this.minecraft.theWorld;
-        final PrinterInteraction interaction = new PrinterInteraction(world, player, this.minecraft.playerController);
+        final PrinterInteraction interaction = new PrinterInteraction(
+            world,
+            player,
+            this.minecraft.playerController,
+            scan,
+            placementRadius);
         this.microblocks.beginPass(world);
         this.carpenters.beginPass(world);
         this.architectureCraft.beginPass(world);
@@ -127,13 +137,11 @@ public class SchematicPrinter {
                 schematic.getHeight(),
                 schematic.getLength(),
                 schematic.isRenderingLayer ? schematic.renderingLayer : -1,
+                placementsPerTick,
                 (x, y, z, extended) -> {
-                    interaction.extended = extended;
                     final int selectedSlot = player.inventory.currentItem;
                     try {
-                        boolean stop = printCell(interaction, x, y, z);
-                        if (interaction.placement != PlacementScan.Step.NEXT) return interaction.placement;
-                        return stop ? PlacementScan.Step.STOP : PlacementScan.Step.NEXT;
+                        return printCell(interaction, x, y, z, extended);
                     } finally {
                         player.inventory.currentItem = selectedSlot;
                     }
@@ -147,7 +155,7 @@ public class SchematicPrinter {
     }
 
     // Returns true when placement should end the current pass.
-    private boolean printCell(PrinterInteraction interaction, int x, int y, int z) {
+    private boolean printCell(PrinterInteraction interaction, int x, int y, int z, boolean extended) {
         final World world = interaction.world;
         final EntityClientPlayerMP player = interaction.player;
         final int worldX = this.schematic.position.x + x;
@@ -164,8 +172,7 @@ public class SchematicPrinter {
         }
 
         final Block block = this.schematic.getBlock(x, y, z);
-        final boolean extended = interaction.extended;
-        if (extended && (!PlacementCube.supported(block) || !world.blockExists(worldX, worldY, worldZ))) return false;
+        if (extended && !world.blockExists(worldX, worldY, worldZ)) return false;
         final Block placedBlock = world.getBlock(worldX, worldY, worldZ);
         final int metadata = this.schematic.getBlockMetadata(x, y, z);
 
@@ -185,6 +192,8 @@ public class SchematicPrinter {
 
         final boolean carpenterBlock = Mods.CARPENTERS_BLOCKS && CarpentersBlocksSupport.isCoverable(block);
         if (carpenterBlock && block == placedBlock) {
+            // Covers and adjustments need the tools and block activation of normal reach.
+            if (extended) return false;
             return this.carpenters.configureBlock(
                 interaction,
                 this.schematic,
@@ -201,6 +210,7 @@ public class SchematicPrinter {
             ? world.getTileEntity(worldX, worldY, worldZ)
             : null;
         if (architectureShape && ArchitectureCraftSupport.needsHammerTurn(placedArchitectureTile, architectureTile)) {
+            if (extended) return false;
             if (this.architectureCraft.rotateCapital(interaction, placedArchitectureTile, worldX, worldY, worldZ)) {
                 this.retryDelay[x][y][z] = (byte) ConfigurationHandler.timeout;
                 return !ConfigurationHandler.placeInstantly;
@@ -302,27 +312,11 @@ public class SchematicPrinter {
         final boolean slab = block instanceof BlockSlab && itemStack.getItem() instanceof ItemSlab;
         final boolean halfSlab = slab && !block.isOpaqueCube();
         ForgeDirection direction = ForgeDirection.UNKNOWN;
-        final int extraClicks = data == null ? 0 : data.getExtraClicks(block, metadata);
-        final boolean canExtend = PlacementCube.enabled(placementRadius) && extraClicks == 0
-            && PlacementCube.supported(itemStack);
         for (ForgeDirection support : validSides) {
-            int sx = x + support.offsetX, sy = y + support.offsetY, sz = z + support.offsetZ;
-            if (interaction.extended
-                || (canExtend && PlacementCube.beyondNormalReach(interaction.player, sx, sy, sz))) {
-                int side = support.getOpposite()
-                    .ordinal();
-                if (!canExtend || !PlacementCube.contains(interaction.player, placementRadius, x, y, z)
-                    || !PlacementCube.contains(interaction.player, placementRadius, sx, sy, sz)
-                    || !PlacementCube.validSupport(world, sx, sy, sz)
-                    || !PrinterInteraction.canClickForPlacement(world.getBlock(sx, sy, sz), itemStack, true)
-                    || !PlacementCube.matchesPlacement(world, x, y, z, itemStack, block, metadata, side)
-                    || !interaction.canRequestPlacement(itemStack, sx, sy, sz, side)) continue;
-                return interaction.selectBlockItem(itemStack)
-                    && interaction.withSneaking(true, () -> interaction.requestPlacement(sx, sy, sz, side));
-            }
-            if ((!halfSlab || placesSlabHalf(metadata, support))
-                && PrinterInteraction.canClickForPlacement(world.getBlock(sx, sy, sz), itemStack, true)
-                && (!slab || !wouldMergeSupportingSlab(world, x, y, z, support, itemStack))) {
+            if ((!halfSlab || placesSlabHalf(metadata, support)) && PrinterInteraction.canClickForPlacement(
+                world.getBlock(x + support.offsetX, y + support.offsetY, z + support.offsetZ),
+                itemStack,
+                true) && (!slab || !wouldMergeSupportingSlab(world, x, y, z, support, itemStack))) {
                 direction = support;
                 break;
             }
@@ -330,7 +324,6 @@ public class SchematicPrinter {
 
         final boolean adjacent = direction != ForgeDirection.UNKNOWN;
         if (!adjacent) {
-            if (interaction.extended) return false;
             final boolean needsMappedSupport = data != null && data.type == PlacementData.PlacementType.BLOCK
                 && !data.mapping.isEmpty()
                 && !data.allowsDirectClick();
@@ -360,6 +353,7 @@ public class SchematicPrinter {
         }
 
         final float offsetY = data == null || data.maskOffset == 0 ? 0.5f : data.getOffsetFromMetadata(metadata);
+        final int extraClicks = data == null ? 0 : data.getExtraClicks(block, metadata);
         return interaction.selectBlockItem(itemStack)
             && placeAgainstSupport(interaction, x, y, z, direction, adjacent, offsetY, extraClicks);
     }
@@ -434,6 +428,11 @@ public class SchematicPrinter {
         final int clickedX = adjacent ? x + direction.offsetX : x;
         final int clickedY = adjacent ? y + direction.offsetY : y;
         final int clickedZ = adjacent ? z + direction.offsetZ : z;
+        // Keep the clicks for one block together instead of running into the server's limit halfway.
+        if (scan.attempts() > 0 && scan.attempts() + extraClicks >= placementsPerTick
+            && interaction.isBeyondReach(clickedX, clickedY, clickedZ)) {
+            return false;
+        }
         final ForgeDirection face = direction.getOpposite();
         final int side = face.ordinal();
         final Vec3 hit = Vec3.createVectorHelper(

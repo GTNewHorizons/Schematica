@@ -380,7 +380,7 @@ public class ClientProxy extends CommonProxy {
         ChatEventHandler.INSTANCE.chatLines = 0;
 
         SchematicPrinter.INSTANCE.setEnabled(true);
-        SchematicPrinter.INSTANCE.setPlacementRadius(PlacementCube.DEFAULT_RADIUS);
+        SchematicPrinter.INSTANCE.setPlacementLimits(PlacementCube.DEFAULT_RADIUS, PlacementCube.DEFAULT_PER_TICK);
         unloadSchematic();
 
         playerPosition.set(0, 0, 0);

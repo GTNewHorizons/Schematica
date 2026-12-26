@@ -2,24 +2,18 @@ package com.github.lunatrius.schematica.network.message;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertNotNull;
-import static org.junit.Assert.assertNull;
-import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
-import java.lang.reflect.Field;
 import java.util.UUID;
 
 import net.minecraft.block.Block;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.init.Blocks;
+import net.minecraft.init.Items;
 import net.minecraft.item.ItemStack;
+import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.util.ChunkCoordinates;
 import net.minecraft.util.IChatComponent;
-import net.minecraft.world.chunk.Chunk;
-import net.minecraftforge.common.MinecraftForge;
-import net.minecraftforge.common.util.BlockSnapshot;
-import net.minecraftforge.event.world.BlockEvent;
 
 import com.github.lunatrius.core.util.vector.Vector3i;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
@@ -28,24 +22,15 @@ import com.github.lunatrius.schematica.util.PlacementCube;
 import com.github.lunatrius.schematica.world.storage.Schematic;
 import com.mojang.authlib.GameProfile;
 
-import cpw.mods.fml.common.eventhandler.EventBus;
-import cpw.mods.fml.common.eventhandler.EventPriority;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
 public class PlacementFixture extends SchematicWorld {
 
-    private boolean deny;
     private int protectedX = -1;
-    private int events;
 
     private PlacementFixture() {
         super(new Schematic(null, 16, 16, 16));
-    }
-
-    @Override
-    public boolean blockExists(int x, int y, int z) {
-        return x >= 0 && x < 16 && z >= 0 && z < 16 && y >= 0 && y < 16;
     }
 
     @Override
@@ -53,29 +38,21 @@ public class PlacementFixture extends SchematicWorld {
         return protectedX != x;
     }
 
-    @Override
-    public boolean setBlock(int x, int y, int z, Block block, int meta, int flags) {
-        if (captureBlockSnapshots) capturedBlockSnapshots.add(BlockSnapshot.getBlockSnapshot(this, x, y, z, flags));
-        return super.setBlock(x, y, z, block, meta, flags);
-    }
-
-    @Override
-    public void markAndNotifyBlock(int x, int y, int z, Chunk chunk, Block oldBlock, Block newBlock, int flags) {}
-
-    public static void run() throws ReflectiveOperationException {
+    public static void run() {
         ByteBuf bytes = Unpooled.buffer();
         MessageCapabilities capabilities = new MessageCapabilities();
-        new MessageCapabilities(true, true, true).withPlacementRadius(8)
+        new MessageCapabilities(true, true, true).withPlacementLimits(8, 255)
             .toBytes(bytes);
         capabilities.fromBytes(bytes);
         assertEquals(8, capabilities.placementRadius());
+        assertEquals(255, capabilities.placementsPerTick());
         for (int length : new int[] { 3, 4, 5 }) {
             capabilities.fromBytes(bytes.slice(0, length));
             assertEquals(3, capabilities.placementRadius());
         }
         assertEquals(
             3,
-            capabilities.withPlacementRadius(255)
+            capabilities.withPlacementLimits(255, 1)
                 .placementRadius());
         PlacementFixture world = new PlacementFixture();
         EntityPlayer player = new EntityPlayer(world, new GameProfile(UUID.randomUUID(), "Builder")) {
@@ -104,81 +81,55 @@ public class PlacementFixture extends SchematicWorld {
         assertTrue(PlacementCube.beyondNormalReach(player, 3, 69, 3));
         assertFalse(PlacementCube.contains(player, 4, 3, 69, 3));
         assertFalse(PlacementCube.beyondNormalReach(player, 2, 68, 3));
-        assertFalse(PlacementCube.supported(new ItemStack(Blocks.ladder)));
-        assertFalse(PlacementCube.matchesPlacement(world, 1, 2, 3, new ItemStack(Blocks.dirt), Blocks.farmland, 0, 1));
-        ItemStack pillar = new ItemStack(Blocks.quartz_block, 1, 2);
-        assertTrue(PlacementCube.supported(pillar));
-        assertFalse(PlacementCube.matchesPlacement(world, 1, 2, 3, pillar, Blocks.quartz_block, 3, 1));
-        assertTrue(PlacementCube.matchesPlacement(world, 1, 2, 3, pillar, Blocks.quartz_block, 3, 5));
-        assertFalse(PlacementCube.supported(new ItemStack(Blocks.chest)));
-        assertFalse(PlacementCube.supported(new ItemStack(Blocks.pumpkin)));
-        assertTrue(PlacementCube.supported(new ItemStack(Blocks.wool)));
-        world.setBlock(8, 1, 1, Blocks.snow_layer, 7, 3);
-        assertFalse(PlacementCube.validSupport(world, 8, 1, 1));
         player.setPosition(1.5, 2, 1.5);
         player.setSneaking(true);
         player.inventory.mainInventory[0] = new ItemStack(Blocks.stone, 1);
         world.setBlock(8, 2, 1, Blocks.dirt);
         assertTrue(player.getDistanceSq(8.5, 2.5, 1.5) > 36);
-        new MessagePlaceBlock(player, 8, 2, 1, 5).toBytes(bytes.clear());
-        MessagePlaceBlock request = new MessagePlaceBlock();
-        request.fromBytes(bytes);
-        assertFalse(request.place(player, 16));
+        MessagePlaceBlock request = click(player, bytes, 8, 2, 1);
+        assertFalse(request.canPlace(player)); // default radius
         ConfigurationHandler.placementRadius = 7;
-        assertFalse(request.place(player, 16)); // support inside, destination outside
+        assertFalse(request.canPlace(player)); // support inside, destination outside
         ConfigurationHandler.placementRadius = 8;
+        assertTrue(request.canPlace(player));
         ConfigurationHandler.printerEnabled = false;
-        assertFalse(request.place(player, 16));
+        assertFalse(request.canPlace(player));
         ConfigurationHandler.printerEnabled = true;
-        player.dimension++;
-        assertFalse(request.place(player, 16));
-        player.dimension--;
-        player.inventory.mainInventory[0] = new ItemStack(Blocks.dirt);
-        assertFalse(request.place(player, 16));
+        player.setSneaking(false);
+        assertFalse(request.canPlace(player)); // would activate the block
+        assertTrue(click(player, bytes, 8, 3, 1).canPlace(player)); // nothing to activate in air
+        player.setSneaking(true);
+        for (ItemStack other : new ItemStack[] { null, new ItemStack(Blocks.dirt) }) {
+            player.inventory.mainInventory[0] = other;
+            assertFalse(request.canPlace(player));
+        }
+        player.inventory.mainInventory[0] = new ItemStack(Items.flint_and_steel);
+        assertFalse(click(player, bytes, 8, 2, 1).canPlace(player));
         player.inventory.mainInventory[0] = new ItemStack(Blocks.stone);
         for (int x : new int[] { 8, 9 }) {
             world.protectedX = x;
-            assertFalse(request.place(player, 16));
+            assertFalse(request.canPlace(player));
         }
         world.protectedX = -1;
-        assertFalse(request.place(player, 2));
-        assertFalse(new MessagePlaceBlock(player, 8, 2, 1, 255).place(player, 16));
-        // No active mod container in the headless loader; attach directly to Forge's place listener list.
-        Field busId = EventBus.class.getDeclaredField("busID");
-        busId.setAccessible(true);
-        BlockEvent.PlaceEvent.class.getConstructor()
-            .newInstance()
-            .getListenerList()
-            .register(busId.getInt(MinecraftForge.EVENT_BUS), EventPriority.NORMAL, event -> {
-                world.events++;
-                if (world.deny) event.setCanceled(true);
-            });
-        world.deny = true;
-        player.inventoryContainer.detectAndSendChanges();
-        assertNotNull(request.handle(player, 122, 16)); // denial also unlocks the client
-        assertEquals(1, world.events);
-        assertSame(Blocks.air, world.getBlock(9, 2, 1));
-        assertEquals(1, player.getHeldItem().stackSize);
-        world.deny = false;
-        player.inventory.mainInventory[0] = new ItemStack(Blocks.stone, 2);
-        player.inventoryContainer.detectAndSendChanges();
-        assertNotNull(request.handle(player, 123, 16));
-        assertSame(Blocks.stone, world.getBlock(9, 2, 1));
-        // The container queued the slot change before returning the reply to FML.
-        assertEquals(1, ((ItemStack) player.inventoryContainer.inventoryItemStacks.get(36)).stackSize);
-        assertFalse(request.place(player, 16)); // already occupied
-        world.setBlock(9, 2, 1, Blocks.air);
-        assertNotNull(request.handle(player, 123, 16));
-        assertSame(Blocks.air, world.getBlock(9, 2, 1));
-        assertEquals(1, player.getHeldItem().stackSize);
-        assertNotNull(request.handle(player, 124, 16));
-        assertNull(player.getHeldItem());
-        player.inventory.mainInventory[0] = new ItemStack(Blocks.stone);
-        player.capabilities.isCreativeMode = true;
-        world.setBlock(9, 2, 1, Blocks.air);
-        assertTrue(request.place(player, 16));
-        assertSame(Blocks.stone, world.getBlock(9, 2, 1));
-        assertEquals(1, player.getHeldItem().stackSize);
+        for (Block block : new Block[] { Blocks.oak_stairs, Blocks.stone_slab, Blocks.chest, Blocks.sand }) {
+            player.inventory.mainInventory[0] = new ItemStack(block);
+            assertTrue(click(player, bytes, 8, 2, 1).canPlace(player));
+        }
+        ConfigurationHandler.placementsPerTick = 2;
+        for (int tick : new int[] { 5, 6 }) {
+            assertTrue(MessagePlaceBlock.takeBudget(player, tick));
+            assertTrue(MessagePlaceBlock.takeBudget(player, tick));
+            assertFalse(MessagePlaceBlock.takeBudget(player, tick));
+        }
         bytes.release();
+    }
+
+    private static MessagePlaceBlock click(EntityPlayer player, ByteBuf bytes, int x, int y, int z) {
+        new MessagePlaceBlock(
+            player.dimension,
+            new C08PacketPlayerBlockPlacement(x, y, z, 5, player.getHeldItem(), 1, 0.5F, 0.5F)).toBytes(bytes.clear());
+        MessagePlaceBlock request = new MessagePlaceBlock();
+        request.fromBytes(bytes);
+        return request;
     }
 }

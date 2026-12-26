@@ -20,15 +20,22 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     private int downloadProtocolVersion;
     // Optional tagged byte pairs follow the legacy flags and download version.
     private static final int PLACEMENT_WITH_ACK = 0xC2;
+    private static final int PLACEMENTS_PER_TICK = 0xC3;
     private int placementRadius = PlacementCube.DEFAULT_RADIUS;
+    private int placementsPerTick = PlacementCube.DEFAULT_PER_TICK;
 
     public int placementRadius() {
         return isPrinterEnabled && PlacementCube.enabled(placementRadius) ? placementRadius
             : PlacementCube.DEFAULT_RADIUS;
     }
 
-    public MessageCapabilities withPlacementRadius(int radius) {
+    public int placementsPerTick() {
+        return placementsPerTick;
+    }
+
+    public MessageCapabilities withPlacementLimits(int radius, int perTick) {
         placementRadius = radius;
+        placementsPerTick = perTick;
         return this;
     }
 
@@ -54,6 +61,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
             int tag = buf.readUnsignedByte();
             int value = buf.readUnsignedByte();
             if (tag == PLACEMENT_WITH_ACK) placementRadius = value;
+            else if (tag == PLACEMENTS_PER_TICK) placementsPerTick = Math.max(1, value);
         }
     }
 
@@ -66,6 +74,8 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
         if (PlacementCube.enabled(placementRadius())) {
             buf.writeByte(PLACEMENT_WITH_ACK);
             buf.writeByte(placementRadius);
+            buf.writeByte(PLACEMENTS_PER_TICK);
+            buf.writeByte(placementsPerTick);
         }
     }
 
@@ -78,7 +88,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
 
         DownloadHandler.INSTANCE.serverProtocolVersion = message.downloadProtocolVersion;
         SchematicPrinter.INSTANCE.setEnabled(message.isPrinterEnabled);
-        SchematicPrinter.INSTANCE.setPlacementRadius(message.placementRadius());
+        SchematicPrinter.INSTANCE.setPlacementLimits(message.placementRadius(), message.placementsPerTick());
         Schematica.proxy.isSaveEnabled = message.isSaveEnabled;
         Schematica.proxy.isLoadEnabled = message.isLoadEnabled;
 

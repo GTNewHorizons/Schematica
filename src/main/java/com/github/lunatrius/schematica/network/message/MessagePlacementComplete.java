@@ -7,7 +7,7 @@ import cpw.mods.fml.common.network.simpleimpl.IMessageHandler;
 import cpw.mods.fml.common.network.simpleimpl.MessageContext;
 import io.netty.buffer.ByteBuf;
 
-/** One request in flight per connection. This reply follows vanilla slot updates even on rejection. */
+/** Answers one placement request. It follows the vanilla slot updates, even on rejection. */
 public class MessagePlacementComplete implements IMessage, IMessageHandler<MessagePlacementComplete, IMessage> {
 
     @Override

@@ -26,7 +26,9 @@ public class PlayerHandler {
                     new MessageCapabilities(
                         ConfigurationHandler.printerEnabled,
                         ConfigurationHandler.saveEnabled,
-                        ConfigurationHandler.loadEnabled).withPlacementRadius(ConfigurationHandler.placementRadius),
+                        ConfigurationHandler.loadEnabled).withPlacementLimits(
+                            ConfigurationHandler.placementRadius,
+                            ConfigurationHandler.placementsPerTick),
                     player);
             } catch (Exception ex) {
                 Reference.logger.error("Failed to send capabilities!", ex);

@@ -117,6 +117,10 @@ Schematica.chat.saveCoordinatesFail=Failed to save coordinates
 # gui - config - server
 schematica.config.printerEnabled=Allow Printer
 schematica.config.printerEnabled.tooltip=Allow players to use the printer.
+schematica.config.placementRadius=Placement Radius
+schematica.config.placementRadius.tooltip=3 keeps vanilla printer reach. Larger values let the printer place blocks within this cube radius. Anti-cheat plugins may flag or punish players for these distant placements, so test yours before raising this.
+schematica.config.placementsPerTick=Placements Per Tick
+schematica.config.placementsPerTick.tooltip=Most blocks each player can place beyond normal reach per server tick.
 schematica.config.saveEnabled=Allow Saving
 schematica.config.saveEnabled.tooltip=Allow players to save schematics.
 schematica.config.loadEnabled=Allow Loading

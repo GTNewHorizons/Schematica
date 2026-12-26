@@ -24,52 +24,67 @@ public class PlacementScanTest {
         List<Integer> extra = new ArrayList<>();
         PlacementScan.Visitor collect = (x, y, z, extended) -> {
             (extended ? extra : normal).add(y);
-            return PlacementScan.Step.NEXT;
+            return false;
         };
-        assertTrue(scan.visit(eyes, feet, 4, 1, 80, 1, -1, collect));
+        assertTrue(scan.visit(eyes, feet, 4, 1, 80, 1, -1, 1, collect));
         assertEquals(Arrays.asList(63, 64, 65, 66, 67, 68, 69), normal);
         assertEquals(Arrays.asList(60, 61, 62), extra);
         normal.clear();
         extra.clear();
-        assertTrue(scan.visit(eyes, feet, 4, 1, 80, 1, 61, collect));
+        assertTrue(scan.visit(eyes, feet, 4, 1, 80, 1, 61, 1, collect));
         assertTrue(normal.isEmpty());
         assertEquals(Arrays.asList(61), extra);
         extra.clear();
-        assertTrue(scan.visit(eyes, feet, 4, 1, 80, 1, 69, collect));
+        assertTrue(scan.visit(eyes, feet, 4, 1, 80, 1, 69, 1, collect));
         assertEquals(Arrays.asList(69), normal);
         assertTrue(extra.isEmpty());
     }
 
     @Test
-    public void localDenialEndsPassWithoutWaitingOrStarvingNextCell() {
-        List<Integer> attempts = new ArrayList<>();
-        PlacementScan.Visitor deny = (x, y, z, extended) -> {
-            attempts.add(x);
-            return PlacementScan.Step.STOP;
+    public void nearbyAndExtendedCellsTakeTurnsWhileBothEndThePass() {
+        List<Integer> visited = new ArrayList<>();
+        PlacementScan.Visitor stop = (x, y, z, extended) -> {
+            visited.add(x);
+            return true;
         };
-        for (int i = 0; i < 5; i++) {
-            assertFalse(scan.visit(eyes, feet, 4, 5, 80, 1, 64, deny));
-            assertFalse(scan.waiting());
-            assertEquals(i + 1, attempts.size());
-        }
-        assertEquals(Arrays.asList(0, 1, 2, 3, 4), attempts);
+        for (int i = 0; i < 7; i++) assertFalse(scan.visit(eyes, feet, 4, 5, 80, 1, 64, 1, stop));
+        // Only x = 4 is outside the normal scan.
+        assertEquals(Arrays.asList(0, 4, 1, 4, 2, 4, 3), visited);
     }
 
     @Test
-    public void noReuseBeforeCompletionAndNoStarvationAfterDenial() {
-        List<Integer> clicks = new ArrayList<>();
-        PlacementScan.Visitor click = (x, y, z, extended) -> {
-            clicks.add(x);
-            return PlacementScan.Step.REQUESTED;
+    public void limitCountsLocalDenialsAndWaitsForEveryReply() {
+        List<Integer> cells = new ArrayList<>();
+        PlacementScan.Visitor alternate = (x, y, z, extended) -> {
+            cells.add(x);
+            scan.attempt();
+            if (x % 2 == 0) scan.sent();
+            return false;
         };
-        scan.visit(eyes, feet, 4, 2, 80, 1, 61, click);
-        assertTrue(scan.waiting());
-        scan.visit(eyes, feet, 4, 2, 80, 1, 61, click);
-        assertEquals(Arrays.asList(0), clicks);
+        assertFalse(scan.visit(eyes, feet, 4, 5, 80, 1, 61, 3, alternate));
+        assertEquals(Arrays.asList(0, 1, 2), cells);
         scan.complete();
-        scan.visit(eyes, feet, 4, 2, 80, 1, 61, click);
-        assertEquals(Arrays.asList(0, 1), clicks);
+        assertTrue(scan.waiting());
+        scan.complete();
+        assertFalse(scan.waiting());
+        assertFalse(scan.visit(eyes, feet, 4, 5, 80, 1, 61, 3, alternate));
+        assertEquals(Arrays.asList(0, 1, 2, 3, 4, 0), cells);
+        assertTrue(scan.waiting());
         scan.reset();
         assertFalse(scan.waiting());
+    }
+
+    @Test
+    public void nearbyCellsAreNotHeldUpByExtendedOnes() {
+        List<Integer> normal = new ArrayList<>();
+        PlacementScan.Visitor visitor = (x, y, z, extended) -> {
+            if (extended) scan.attempt();
+            else normal.add(y);
+            return false;
+        };
+        for (int i = 1; i <= 3; i++) {
+            assertFalse(scan.visit(eyes, feet, 4, 1, 80, 1, -1, 1, visitor));
+            assertEquals(7 * i, normal.size());
+        }
     }
 }

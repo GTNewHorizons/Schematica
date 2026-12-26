@@ -121,14 +121,14 @@ public class GuiSchematicMaterials extends GuiScreenBase {
     }
 
     private void refreshWireless() {
-        // Without server support keep the original snapshot of both placed and carried counts.
+        // Without server support, placed and carried counts are a snapshot from when the screen opened.
         if (!ClientProxy.serverAllowsAE2) {
             pending.clear();
             for (BlockList.WrappedItemStack row : blockList) row.wireless = -1;
             return;
         }
         BlockList.refreshInventory(blockList, mc.thePlayer);
-        // A slow reply should outlive one refresh interval. Keep row references across sorts.
+        // Replies can take longer than one refresh interval, and rows can be sorted in the meantime.
         if (!pending.isEmpty()) {
             if (++pendingSince < 5) return;
             pending.clear();

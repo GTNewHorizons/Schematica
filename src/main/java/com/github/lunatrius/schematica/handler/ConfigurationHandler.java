@@ -4,6 +4,8 @@ import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Queue;
@@ -254,11 +256,14 @@ public class ConfigurationHandler {
             MaterialSource.MAX_BATCH);
         propAE2BatchSize.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.AE2_BATCH_SIZE);
         ae2BatchSize = propAE2BatchSize.getInt(MaterialSource.MAX_BATCH);
-        // Settings are sorted by name unless told otherwise. Show this one last, below Use AE2.
+        // By name, with the AE2 settings last. Properties have no reliable order of their own: Hodgepodge
+        // stores them in a hash map.
         final ConfigCategory printer = configuration.getCategory(Names.Config.Category.PRINTER);
         final List<String> order = new ArrayList<>(printer.getPropertyOrder());
-        order.remove(Names.Config.AE2_BATCH_SIZE);
-        order.add(Names.Config.AE2_BATCH_SIZE);
+        final List<String> last = Arrays.asList(Names.Config.USE_AE2, Names.Config.AE2_BATCH_SIZE);
+        order.removeAll(last);
+        Collections.sort(order);
+        order.addAll(last);
         printer.setPropertyOrder(order);
 
         propAllowAE2 = configuration

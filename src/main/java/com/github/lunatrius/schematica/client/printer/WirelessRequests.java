@@ -15,7 +15,7 @@ final class WirelessRequests {
     private int demand;
     private int oldest;
 
-    // Replacing a schematic resets priorities, not an outstanding inventory transaction.
+    /** Resets priorities. An outstanding withdrawal still has to be answered. */
     void clear() {
         attempts.clear();
         nextSend = 0;
@@ -63,7 +63,7 @@ final class WirelessRequests {
         }
     }
 
-    // Only count eligible cells for the selected item in this pass; never prefetch the whole schematic.
+    /** Placeable cells that need the selected item in this pass, up to the limit. */
     int amount(int limit) {
         return candidate < 0 ? 0 : Math.min(limit, demand);
     }

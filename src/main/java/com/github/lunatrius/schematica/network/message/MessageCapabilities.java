@@ -17,7 +17,7 @@ public class MessageCapabilities implements IMessage, IMessageHandler<MessageCap
     public boolean isSaveEnabled;
     public boolean isLoadEnabled;
     private int downloadProtocolVersion;
-    // Optional tagged byte pairs follow the legacy flags and download version.
+    // Optional features are tagged byte pairs after the fixed fields. Peers ignore tags they don't know.
     private static final int AE2_WITH_ACK = 0xA2;
     public boolean allowsAE2;
 

@@ -34,6 +34,7 @@ import org.junit.rules.TemporaryFolder;
 
 import com.github.lunatrius.schematica.Schematica;
 import com.github.lunatrius.schematica.api.ISchematic;
+import com.github.lunatrius.schematica.client.compat.LittleTilesFixture;
 import com.github.lunatrius.schematica.client.util.BlockList;
 import com.github.lunatrius.schematica.client.util.BlockList.WrappedItemStack;
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
@@ -80,6 +81,11 @@ public class SchematicAlphaTest {
         runFixture("legacyChunkAfterBeginTimeout");
     }
 
+    @Test
+    public void littleTilesAreCountedAndPlacedExactly() throws Exception {
+        runFixture("littleTiles");
+    }
+
     private void runFixture(String name) throws Exception {
         // Forge's registry expects to be loaded by LaunchWrapper, including when no game is running.
         final String[] entries = System.getProperty("java.class.path")
@@ -116,6 +122,11 @@ public class SchematicAlphaTest {
                     return gameDir;
                 }
             };
+        }
+
+        public static void littleTiles(File gameDir) throws ReflectiveOperationException {
+            bootstrap(gameDir);
+            LittleTilesFixture.run();
         }
 
         public static void skullOwners(File gameDir) throws ReflectiveOperationException {

@@ -23,6 +23,7 @@ import net.minecraftforge.common.util.Constants;
 import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.compat.EnderIOSlabSupport;
+import com.github.lunatrius.schematica.client.compat.LittleTilesSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
 import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Reference;
@@ -112,6 +113,9 @@ public class BlockToItemStack {
         }
         if (stack.getItemDamage() != target.getItemDamage()) {
             return false;
+        }
+        if (Mods.LITTLE_TILES && LittleTilesSupport.isTileItem(target)) {
+            return LittleTilesSupport.itemsMatch(stack, target);
         }
         if (isPlayerHead(target)) {
             return matchesHead(stack, target, false);

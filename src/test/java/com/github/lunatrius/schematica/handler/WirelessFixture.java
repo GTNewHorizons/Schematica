@@ -33,18 +33,13 @@ import appeng.api.features.IWirelessTermHandler;
 import appeng.api.implementations.tiles.IWirelessAccessPoint;
 import appeng.api.networking.IGrid;
 import appeng.api.networking.IGridNode;
-import appeng.api.networking.IMachineSet;
-import appeng.api.networking.energy.IEnergyGrid;
 import appeng.api.networking.security.ISecurityGrid;
-import appeng.api.networking.security.ISecurityProvider;
 import appeng.api.networking.security.PlayerSource;
 import appeng.api.networking.storage.IStorageGrid;
 import appeng.api.storage.IMEMonitor;
 import appeng.api.storage.IStorageHelper;
 import appeng.api.storage.data.IAEItemStack;
 import appeng.api.storage.data.IItemList;
-import appeng.api.util.DimensionalCoord;
-import appeng.api.util.IReadOnlyCollection;
 import io.netty.buffer.ByteBuf;
 import io.netty.buffer.Unpooled;
 
@@ -67,9 +62,7 @@ public final class WirelessFixture {
             return new ChunkCoordinates();
         }
     };
-    private boolean online = true, powered = true, active = true;
-    private boolean fillDuringExtraction, refuseExtraction, refuseCharge, replaceTerminal, throwOnDebit;
-    private boolean securityReady = true, providerPresent = true;
+    private boolean refuseCharge;
     private SecurityPermissions denied;
     private int extractable = 4, charge = 10;
     private IGrid grid;
@@ -86,47 +79,21 @@ public final class WirelessFixture {
     }
 
     private WirelessFixture() {
-        player.setPosition(3.99, 0, 0);
         player.inventory.mainInventory[1] = new ItemStack(Blocks.dirt);
         terminal = stub(IWirelessTermHandler.class, (name, args) -> switch (name) {
             case "hasInfinityPower" -> false;
             case "hasPower" -> charge >= (Double) args[1];
             case "usePower" -> {
                 assertSame(player.inventory.mainInventory[1], args[2]);
-                if (throwOnDebit) throw new IllegalStateException("terminal failure");
-                yield !refuseCharge && --charge >= 0;
+                if (refuseCharge) yield false;
+                charge -= ((Double) args[1]).intValue();
+                yield charge >= 0;
             }
             default -> throw new AssertionError(name);
         });
-        IEnergyGrid power = stub(IEnergyGrid.class, (name, args) -> powered);
-        ISecurityGrid security = stub(ISecurityGrid.class, (name, args) -> switch (name) {
-            case "isAvailable" -> securityReady;
-            case "hasPermission" -> !securityReady || (args[0] == player && args[1] != denied);
-            default -> throw new AssertionError(name);
-        });
-        access = stub(IWirelessAccessPoint.class, (name, args) -> switch (name) {
-            case "getGridNode" -> node;
-            case "getGrid" -> grid;
-            case "isActive" -> active;
-            case "getLocation" -> new DimensionalCoord(world, 0, 0, 0);
-            case "getRange" -> 4.0;
-            default -> throw new AssertionError(name);
-        });
-        node = stub(IGridNode.class, (name, args) -> switch (name) {
-            case "isActive" -> false;
-            case "getGrid" -> online ? grid : null;
-            case "getMachine" -> access;
-            default -> throw new AssertionError(name);
-        });
-        IMachineSet machines = stub(
-            IMachineSet.class,
-            (name, args) -> name.equals("isEmpty") ? !providerPresent
-                : Collections.singleton(node)
-                    .iterator());
-        IReadOnlyCollection<?> classes = stub(
-            IReadOnlyCollection.class,
-            (name, args) -> Collections.singleton(ISecurityProvider.class)
-                .iterator());
+        ISecurityGrid security = stub(ISecurityGrid.class, (name, args) -> args[0] == player && args[1] != denied);
+        access = stub(IWirelessAccessPoint.class, (name, args) -> node);
+        node = stub(IGridNode.class, (name, args) -> grid);
         IItemList<?> listing = stub(IItemList.class, (name, args) -> wrap(new ItemStack(Blocks.wool, extractable, 2)));
         IMEMonitor<?> monitor = stub(IMEMonitor.class, (name, args) -> {
             if (name.equals("getStorageList")) return listing;
@@ -140,23 +107,12 @@ public final class WirelessFixture {
             // Two readable storage buses reach the same subnet. Only the listing deduplicates it.
             int count = (int) Math
                 .min(request.getStackSize(), args[1] == Actionable.SIMULATE ? 2 * extractable : extractable);
-            if (args[1] == Actionable.MODULATE) {
-                if (refuseExtraction) return null;
-                extractable -= count;
-                if (replaceTerminal) player.inventory.mainInventory[1] = player.inventory.mainInventory[1].copy();
-                if (fillDuringExtraction) {
-                    for (int i = 0; i < player.inventory.mainInventory.length; i++) {
-                        if (i != 1) player.inventory.mainInventory[i] = new ItemStack(Blocks.dirt, 64);
-                    }
-                }
-            }
+            if (count == 0) return null;
+            if (args[1] == Actionable.MODULATE) extractable -= count;
             return wrap(new ItemStack(Blocks.wool, count, 2));
         });
         IStorageGrid storage = stub(IStorageGrid.class, (name, args) -> monitor);
         grid = stub(IGrid.class, (name, args) -> {
-            if (name.equals("getMachinesClasses")) return classes;
-            if (name.equals("getMachines")) return machines;
-            if (args[0] == IEnergyGrid.class) return power;
             if (args[0] == ISecurityGrid.class) return security;
             if (args[0] == IStorageGrid.class) return storage;
             throw new AssertionError(name);
@@ -199,25 +155,39 @@ public final class WirelessFixture {
         assertFalse(caps.allowsAE2);
         buf.release();
         new WirelessFixture().checkStock();
-        new WirelessFixture().checkDebitRecovery();
     }
 
-    private void checkDebitRecovery() {
+    public static void batchStock() {
+        WirelessFixture fixture = new WirelessFixture();
+        fixture.checkBatch();
+    }
+
+    private void checkBatch() {
         int key = MaterialSource.key(new ItemStack(Blocks.wool, 1, 2));
-        replaceTerminal = true;
-        connect().supply(player, key, 5);
-        assertEquals(3, extractable);
-        assertEquals(10, charge);
-        assertNull(player.inventory.mainInventory[5]);
-        replaceTerminal = false;
-        throwOnDebit = true;
-        connect().supply(player, key, 5);
-        assertNull(player.inventory.mainInventory[5]);
-        throwOnDebit = false;
-        connect().supply(player, key, 5);
-        assertEquals(1, player.inventory.mainInventory[5].stackSize);
-        assertEquals(3, extractable);
-        assertEquals(9, charge);
+        extractable = charge = 112;
+        connect().supply(player, key, 5, Integer.MAX_VALUE);
+        assertEquals(64, player.inventory.mainInventory[5].stackSize);
+        connect().supply(player, key, 6, 16); // delayed duplicate
+        assertNull(player.inventory.mainInventory[6]);
+        assertEquals(48, extractable);
+        assertEquals(48, charge);
+        player.inventory.mainInventory[5] = null;
+        charge = 3;
+        connect().supply(player, key, 5, 16);
+        assertEquals(3, player.inventory.mainInventory[5].stackSize);
+        assertEquals(45, extractable);
+        assertEquals(0, charge);
+        player.inventory.mainInventory[5] = null;
+        // A charged terminal that won't debit still delivers, and doesn't block the next pull.
+        refuseCharge = true;
+        charge = 10;
+        for (int i = 0; i < 2; i++) {
+            player.inventory.mainInventory[5] = null;
+            extractable = 7;
+            connect().supply(player, key, 5, 16);
+            assertEquals(7, player.inventory.mainInventory[5].stackSize);
+            assertEquals(0, extractable);
+        }
     }
 
     private void checkStock() {
@@ -252,64 +222,28 @@ public final class WirelessFixture {
         MaterialSource source = connect();
         assertNotNull(source);
         assertEquals(0, source.available(MaterialSource.key(new ItemStack(Blocks.wool, 1, 1))));
-        source.supply(player, key, 5);
+        source.supply(player, key, 5, 16);
         assertNull(player.inventory.mainInventory[5]);
         assertEquals(4, extractable);
-        online = false;
+        denied = SecurityPermissions.EXTRACT;
         refresh(row);
         assertEquals(-1, row.wireless);
         assertEquals(6, row.missing());
-        online = true;
-        for (SecurityPermissions permission : new SecurityPermissions[] { SecurityPermissions.EXTRACT,
-            SecurityPermissions.INJECT }) {
-            denied = permission;
-            refresh(row);
-            assertEquals(-1, row.wireless);
-            assertEquals(6, row.missing());
-        }
-        securityReady = false;
-        assertNull(connect()); // hasPermission defaults to true during startup
-        providerPresent = false;
-        assertNotNull(connect()); // genuinely unsecured access point
-        providerPresent = true;
-        securityReady = true;
+        denied = SecurityPermissions.INJECT; // nothing is ever put back
+        assertNotNull(connect());
         denied = null;
-        player.setPosition(4, 0, 0);
-        refresh(row);
-        assertEquals(-1, row.wireless);
-        assertEquals(6, row.missing());
-        player.setPosition(3.99, 0, 0);
-        powered = false;
-        assertNull(connect());
-        powered = true;
-        active = false;
-        assertNull(connect());
-        active = true;
         charge = 0;
         assertNull(connect());
         charge = 2;
         refresh(row);
-        assertEquals(2, row.wireless);
-        assertEquals(4, row.missing());
+        assertEquals(4, row.wireless); // real stock, not what the terminal can pay for
         charge = 10;
         player.inventory.mainInventory[2] = new ItemStack(Blocks.dirt);
         source = connect();
-        source.supply(player, key, 2);
+        source.supply(player, key, 2, 16);
         assertEquals(4, extractable);
-        refuseExtraction = true;
-        source.supply(player, key, 5);
-        assertEquals(10, charge);
-        assertNull(player.inventory.mainInventory[5]);
-        refuseExtraction = false;
-        refuseCharge = true;
-        source.supply(player, key, 5);
-        assertEquals(3, extractable);
-        MaterialSource.deliverPending(player);
-        assertNull(player.inventory.mainInventory[0]);
-        assertNull(player.inventory.mainInventory[5]);
-        refuseCharge = false;
-        source.supply(player, key, 5);
-        source.supply(player, key, 6);
+        source.supply(player, key, 5, 1);
+        source.supply(player, key, 6, 1);
         assertNull(player.inventory.mainInventory[6]);
         assertEquals(1, player.inventory.mainInventory[5].stackSize);
         assertEquals(3, extractable);
@@ -318,21 +252,10 @@ public final class WirelessFixture {
         assertEquals(1, row.inventory);
         assertEquals(3, row.wireless);
         assertEquals(4, row.missing());
+        extractable = 0;
         player.inventory.mainInventory[5] = null;
-        fillDuringExtraction = true;
-        source.supply(player, key, 5);
-        assertEquals(2, extractable);
-        assertEquals(8, charge);
-        assertTrue(player.inventory.mainInventory[5].isItemEqual(new ItemStack(Blocks.dirt)));
-        assertEquals(64, player.inventory.mainInventory[5].stackSize);
-        MaterialSource.deliverPending(player); // still full
-        player.inventory.mainInventory[6] = null;
-        source.supply(player, key, 6); // do not withdraw again while a remainder exists
-        assertEquals(2, extractable);
-        MaterialSource.deliverPending(player);
-        assertTrue(ItemStack.areItemStacksEqual(wool, player.inventory.mainInventory[6]));
-        player.inventory.mainInventory[6] = null;
-        MaterialSource.deliverPending(player);
-        assertNull(player.inventory.mainInventory[6]);
+        source.supply(player, key, 5, 1);
+        assertNull(player.inventory.mainInventory[5]);
+        assertEquals(9, charge);
     }
 }

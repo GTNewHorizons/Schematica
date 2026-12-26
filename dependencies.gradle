@@ -5,6 +5,7 @@ dependencies {
     compileOnly rfg.deobf('curse.maven:lotr-423748:4091561')
     compileOnly('com.github.GTNewHorizons:GTNHLib:0.11.48:dev') { transitive = false }
     compileOnly('com.github.GTNewHorizons:Applied-Energistics-2-NH:1.0.23:dev') { transitive = false }
+    compileOnly('com.github.GTNewHorizons:Baubles-Expanded:2.2.30-GTNH:dev') { transitive = false }
     testImplementation('com.github.GTNewHorizons:Applied-Energistics-2-NH:1.0.23:dev') { transitive = false }
     compileOnly('com.github.GTNewHorizons:ForgeMultipart:2.0.1:dev') { transitive = false }
     compileOnly('com.github.GTNewHorizons:CodeChickenCore:1.4.22:dev') { transitive = false }

@@ -81,11 +81,12 @@ final class PrinterInteraction {
         if (!ConfigurationHandler.useAE2 || !ClientProxy.serverAllowsAE2
             || player.openContainer != player.inventoryContainer
             || ConfigurationHandler.swapSlotsQueue.isEmpty()) return;
+        int amount = requestedStock.amount(ConfigurationHandler.ae2BatchSize);
+        if (amount == 0) return;
         for (int i = 0; i < inventory.mainInventory.length; i++) {
             if (inventory.mainInventory[i] != null
                 || (i < Constants.Inventory.Size.HOTBAR && !ConfigurationHandler.swapSlots[i])) continue;
-            int key = requestedStock.take();
-            if (key >= 0) PacketHandler.INSTANCE.sendToServer(new MessageMaterialRequest(0, i, key));
+            PacketHandler.INSTANCE.sendToServer(new MessageMaterialRequest(amount, i, requestedStock.take()));
             return;
         }
     }

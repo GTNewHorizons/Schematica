@@ -12,6 +12,7 @@ final class WirelessRequests {
     private boolean waiting;
     private int interval = 4;
     private int candidate = -1;
+    private int demand;
     private int oldest;
 
     // Replacing a schematic resets priorities, not an outstanding inventory transaction.
@@ -39,12 +40,18 @@ final class WirelessRequests {
         if (priority < oldest) {
             candidate = key;
             oldest = priority;
+            demand = 1;
+        } else if (key == candidate) {
+            demand++;
         }
     }
 
     void found(int key) {
         attempts.remove(key);
-        if (candidate == key) candidate = -1;
+        if (candidate == key) {
+            candidate = -1;
+            oldest = Integer.MAX_VALUE;
+        }
     }
 
     // Slow the entire queue, so a slower server doesn't reject the same keys on each pass.
@@ -54,6 +61,11 @@ final class WirelessRequests {
             interval = Math.min(20, interval * 2);
             nextSend = tick + interval;
         }
+    }
+
+    // Only count eligible cells for the selected item in this pass; never prefetch the whole schematic.
+    int amount(int limit) {
+        return candidate < 0 ? 0 : Math.min(limit, demand);
     }
 
     int take() {

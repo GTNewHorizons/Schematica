@@ -3,12 +3,15 @@ package com.github.lunatrius.schematica.handler;
 import java.io.File;
 import java.io.IOException;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Queue;
 import java.util.Set;
 
 import net.minecraft.block.Block;
 import net.minecraft.init.Blocks;
+import net.minecraftforge.common.config.ConfigCategory;
 import net.minecraftforge.common.config.Configuration;
 import net.minecraftforge.common.config.Property;
 
@@ -74,6 +77,7 @@ public class ConfigurationHandler {
     public static boolean destroyInstantly = DESTROY_INSTANTLY_DEFAULT;
     public static boolean placeAdjacent = PLACE_ADJACENT_DEFAULT;
     public static boolean useAE2;
+    public static int ae2BatchSize = MaterialSource.MAX_BATCH;
     public static boolean allowAE2;
     public static boolean[] swapSlots = SWAP_SLOTS_DEFAULT;
     public static final Queue<Integer> swapSlotsQueue = new ArrayDeque<>();
@@ -101,6 +105,9 @@ public class ConfigurationHandler {
     public static Property propDestroyBlocks = null;
     public static Property propDestroyInstantly = null;
     public static Property propPlaceAdjacent = null;
+    public static Property propUseAE2 = null;
+    public static Property propAE2BatchSize = null;
+    public static Property propAllowAE2 = null;
     public static Property[] propSwapSlots = new Property[SWAP_SLOTS_DEFAULT.length];
     public static Property propSchematicDirectory = null;
     public static Property propExtraAirBlocks = null;
@@ -232,16 +239,32 @@ public class ConfigurationHandler {
             Names.Config.PLACE_ADJACENT_DESC);
         propPlaceAdjacent.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.PLACE_ADJACENT);
         placeAdjacent = propPlaceAdjacent.getBoolean(PLACE_ADJACENT_DEFAULT);
-        useAE2 = configuration.getBoolean(
-            "useAE2",
+
+        propUseAE2 = configuration
+            .get(Names.Config.Category.PRINTER, Names.Config.USE_AE2, false, Names.Config.USE_AE2_DESC);
+        propUseAE2.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.USE_AE2);
+        useAE2 = propUseAE2.getBoolean(false);
+
+        propAE2BatchSize = configuration.get(
             Names.Config.Category.PRINTER,
-            false,
-            "Use a linked AE2 wireless terminal for missing printer blocks and Materials counts.");
-        allowAE2 = configuration.getBoolean(
-            "allowAE2",
-            Names.Config.Category.SERVER,
-            false,
-            "Allow authorized wireless terminal access for the printer and Materials screen.");
+            Names.Config.AE2_BATCH_SIZE,
+            MaterialSource.MAX_BATCH,
+            Names.Config.AE2_BATCH_SIZE_DESC,
+            1,
+            MaterialSource.MAX_BATCH);
+        propAE2BatchSize.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.AE2_BATCH_SIZE);
+        ae2BatchSize = propAE2BatchSize.getInt(MaterialSource.MAX_BATCH);
+        // Settings are sorted by name unless told otherwise. Show this one last, below Use AE2.
+        final ConfigCategory printer = configuration.getCategory(Names.Config.Category.PRINTER);
+        final List<String> order = new ArrayList<>(printer.getPropertyOrder());
+        order.remove(Names.Config.AE2_BATCH_SIZE);
+        order.add(Names.Config.AE2_BATCH_SIZE);
+        printer.setPropertyOrder(order);
+
+        propAllowAE2 = configuration
+            .get(Names.Config.Category.SERVER, Names.Config.ALLOW_AE2, false, Names.Config.ALLOW_AE2_DESC);
+        propAllowAE2.setLanguageKey(Names.Config.LANG_PREFIX + "." + Names.Config.ALLOW_AE2);
+        allowAE2 = propAllowAE2.getBoolean(false);
 
         swapSlotsQueue.clear();
         for (int i = 0; i < SWAP_SLOTS_DEFAULT.length; i++) {

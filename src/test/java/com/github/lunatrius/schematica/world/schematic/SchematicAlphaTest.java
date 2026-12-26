@@ -89,6 +89,11 @@ public class SchematicAlphaTest {
     }
 
     @Test
+    public void wirelessBatchesRespectStockAndPower() throws Exception {
+        runFixture("wirelessBatch");
+    }
+
+    @Test
     public void materialPacketsLoadWithoutAE2() throws Exception {
         runFixture("withoutAE2");
     }
@@ -147,6 +152,11 @@ public class SchematicAlphaTest {
             assertEquals(1, packet.readInt());
             assertEquals(0, packet.readUnsignedByte());
             packet.release();
+        }
+
+        public static void wirelessBatch(File gameDir) throws ReflectiveOperationException {
+            bootstrap(gameDir);
+            com.github.lunatrius.schematica.handler.WirelessFixture.batchStock();
         }
 
         public static void wirelessStock(File gameDir) throws ReflectiveOperationException {

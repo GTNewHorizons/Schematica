@@ -308,7 +308,8 @@ public class ClientProxy extends CommonProxy {
         super.preInit(event);
 
         final Property[] sliders = { ConfigurationHandler.propAlpha, ConfigurationHandler.propBlockDelta,
-            ConfigurationHandler.propPlaceDelay, ConfigurationHandler.propTimeout };
+            ConfigurationHandler.propPlaceDelay, ConfigurationHandler.propTimeout,
+            ConfigurationHandler.propAE2BatchSize };
         for (Property prop : sliders) {
             prop.setConfigEntryClass(GuiConfigEntries.NumberSliderEntry.class);
         }

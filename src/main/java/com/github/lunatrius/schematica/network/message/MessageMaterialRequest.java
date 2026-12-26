@@ -22,13 +22,14 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
     // Printer replies use negative tokens; Materials queries use nonnegative ones.
     static final int BUSY = -1, COMPLETE = -2;
     private static final Map<EntityPlayerMP, Integer> lastRequest = new WeakHashMap<>();
-    private int token, slot;
+    // Queries send a token, withdrawals an amount.
+    private int tokenOrAmount, slot;
     private int[] keys;
 
     public MessageMaterialRequest() {}
 
-    public MessageMaterialRequest(int token, int slot, int... keys) {
-        this.token = token;
+    public MessageMaterialRequest(int tokenOrAmount, int slot, int... keys) {
+        this.tokenOrAmount = tokenOrAmount;
         this.slot = slot;
         this.keys = keys;
     }
@@ -36,7 +37,7 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
     @Override
     public void fromBytes(ByteBuf buf) {
         if (buf.readableBytes() < 6) return;
-        token = buf.readInt();
+        tokenOrAmount = buf.readInt();
         slot = buf.readByte();
         int count = buf.readUnsignedByte();
         if (count > MAX_ROWS || count == 0 || (slot != QUERY && count != 1) || buf.readableBytes() < 4 * count) return;
@@ -46,7 +47,7 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
 
     @Override
     public void toBytes(ByteBuf buf) {
-        buf.writeInt(token)
+        buf.writeInt(tokenOrAmount)
             .writeByte(slot)
             .writeByte(keys.length);
         for (int key : keys) buf.writeInt(key);
@@ -61,7 +62,7 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
         int tick = player.mcServer.getTickCounter();
         Integer previous = lastRequest.get(player);
         if (previous != null && tick - previous >= 0 && tick - previous < 4) {
-            return new MessageMaterialStock(request.slot == QUERY ? request.token : BUSY, request.keys, null);
+            return new MessageMaterialStock(request.slot == QUERY ? request.tokenOrAmount : BUSY, request.keys, null);
         }
         lastRequest.put(player, tick);
         MaterialSource source = null;
@@ -73,8 +74,8 @@ public class MessageMaterialRequest implements IMessage, IMessageHandler<Message
             && player.openContainer == player.inventoryContainer) {
             source = WirelessStock.open(player);
         }
-        if (request.slot == QUERY) return new MessageMaterialStock(request.token, request.keys, source);
-        if (source != null) source.supply(player, request.keys[0], request.slot);
+        if (request.slot == QUERY) return new MessageMaterialStock(request.tokenOrAmount, request.keys, source);
+        if (source != null) source.supply(player, request.keys[0], request.slot, request.tokenOrAmount);
         // Ordered after the slot update, including when no stock was available.
         return new MessageMaterialStock(COMPLETE, request.keys, null);
     }

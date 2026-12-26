@@ -9,6 +9,30 @@ import org.junit.Test;
 public class WirelessRequestsTest {
 
     @Test
+    public void batchesOnlyMatchingDemandFromThisPass() {
+        WirelessRequests queue = new WirelessRequests();
+        queue.begin(0);
+        queue.missing(7);
+        for (int i = 0; i < 20; i++) queue.missing(8);
+        queue.missing(7);
+        assertEquals(2, queue.amount(16));
+        assertEquals(1, queue.amount(1));
+        assertEquals(7, queue.take());
+        queue.complete(false);
+        queue.begin(24);
+        queue.missing(7);
+        for (int i = 0; i < 19; i++) queue.missing(8);
+        assertEquals(16, queue.amount(16));
+        assertEquals(8, queue.take());
+        queue.complete(false);
+        queue.begin(48);
+        queue.missing(7);
+        assertEquals(1, queue.amount(16));
+        queue.found(7);
+        assertEquals(0, queue.amount(16));
+    }
+
+    @Test
     public void unavailableMaterialsCannotStarveLaterKeys() {
         for (int interval : new int[] { 3, 22 }) {
             WirelessRequests queue = new WirelessRequests();

@@ -47,6 +47,10 @@ public final class Names {
         public static final String DESTROY_INSTANTLY_DESC = "Destroy all blocks that can be destroyed in one tick.";
         public static final String PLACE_ADJACENT = "placeAdjacent";
         public static final String PLACE_ADJACENT_DESC = "Place blocks only if there is an adjacent block next to them.";
+        public static final String USE_AE2 = "useAE2";
+        public static final String USE_AE2_DESC = "Use a linked AE2 wireless terminal for missing printer blocks and Materials counts.";
+        public static final String AE2_BATCH_SIZE = "ae2BatchSize";
+        public static final String AE2_BATCH_SIZE_DESC = "Maximum number of identical missing blocks to pull per wireless request.";
         public static final String SWAP_SLOT = "swapSlot";
         public static final String SWAP_SLOT_DESC = "Allow the printer to use this hotbar slot.";
 
@@ -66,6 +70,8 @@ public final class Names {
 
         public static final String PRINTER_ENABLED = "printerEnabled";
         public static final String PRINTER_ENABLED_DESC = "Allow players to use the printer.";
+        public static final String ALLOW_AE2 = "allowAE2";
+        public static final String ALLOW_AE2_DESC = "Allow authorized wireless terminal access for the printer and Materials screen.";
         public static final String SAVE_ENABLED = "saveEnabled";
         public static final String SAVE_ENABLED_DESC = "Allow players to save schematics.";
         public static final String LOAD_ENABLED = "loadEnabled";

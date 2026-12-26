@@ -23,6 +23,7 @@ import net.minecraftforge.common.util.Constants;
 import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.compat.EnderIOSlabSupport;
+import com.github.lunatrius.schematica.client.compat.LittleTilesSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
 import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Reference;
@@ -112,6 +113,9 @@ public class BlockToItemStack {
         }
         if (stack.getItemDamage() != target.getItemDamage()) {
             return false;
+        }
+        if (Mods.LITTLE_TILES && LittleTilesSupport.isTileItem(target)) {
+            return LittleTilesSupport.itemsMatch(stack, target);
         }
         if (isPlayerHead(target)) {
             return matchesHead(stack, target, false);
@@ -256,6 +260,10 @@ public class BlockToItemStack {
     /** Compares base placement state once both locations have the same block. */
     public static boolean matchesSavedState(Block block, EntityPlayer player, World world, int x, int y, int z,
         World schematic, int localX, int localY, int localZ) {
+        if (Mods.LITTLE_TILES && LittleTilesSupport.isTileBlock(block)) {
+            return LittleTilesSupport
+                .matches(world.getTileEntity(x, y, z), schematic.getTileEntity(localX, localY, localZ));
+        }
         final int savedMetadata = schematic.getBlockMetadata(localX, localY, localZ);
         if (!matchesMetadata(block, world.getBlockMetadata(x, y, z), savedMetadata)
             || !matchesPaint(block, world, x, y, z, schematic, localX, localY, localZ)) {

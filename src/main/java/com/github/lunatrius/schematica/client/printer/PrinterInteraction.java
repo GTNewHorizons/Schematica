@@ -3,6 +3,7 @@ package com.github.lunatrius.schematica.client.printer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BooleanSupplier;
+import java.util.function.Predicate;
 
 import net.minecraft.block.Block;
 import net.minecraft.block.BlockLiquid;
@@ -202,6 +203,16 @@ final class PrinterInteraction {
                 (float) (hit.xCoord - x),
                 (float) (hit.yCoord - y),
                 (float) (hit.zCoord - z)));
+        this.player.swingItem();
+        return true;
+    }
+
+    /** For items that send their own packet. The server has to know which slot is held before it arrives. */
+    boolean useHeldItem(Predicate<ItemStack> use) {
+        this.controller.syncCurrentPlayItem();
+        if (!use.test(this.player.getHeldItem())) {
+            return false;
+        }
         this.player.swingItem();
         return true;
     }

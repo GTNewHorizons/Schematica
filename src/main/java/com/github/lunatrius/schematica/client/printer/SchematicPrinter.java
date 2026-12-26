@@ -18,6 +18,7 @@ import net.minecraftforge.common.util.ForgeDirection;
 import com.github.lunatrius.core.util.vector.Vector3i;
 import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
+import com.github.lunatrius.schematica.client.compat.LittleTilesSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
 import com.github.lunatrius.schematica.client.printer.registry.PlacementData;
 import com.github.lunatrius.schematica.client.printer.registry.PlacementRegistry;
@@ -38,6 +39,7 @@ public class SchematicPrinter {
     private final Minecraft minecraft = Minecraft.getMinecraft();
     private final MicroblockPrinter microblocks = new MicroblockPrinter();
     private final CarpentersPrinter carpenters = new CarpentersPrinter();
+    private final LittleTilesPrinter littleTiles = new LittleTilesPrinter();
     private final ArchitectureCraftPrinter architectureCraft = new ArchitectureCraftPrinter();
 
     private boolean isEnabled;
@@ -91,6 +93,9 @@ public class SchematicPrinter {
     public boolean print() {
         final EntityClientPlayerMP player = this.minecraft.thePlayer;
         final World world = this.minecraft.theWorld;
+        if (Mods.LITTLE_TILES && this.littleTiles.isWaiting(world)) {
+            return true;
+        }
         final PrinterInteraction interaction = new PrinterInteraction(world, player, this.minecraft.playerController);
         this.microblocks.beginPass(world);
         this.carpenters.beginPass(world);
@@ -167,6 +172,12 @@ public class SchematicPrinter {
                     return false;
                 }
             }
+        }
+
+        if (Mods.LITTLE_TILES && LittleTilesSupport.isTileBlock(block)
+            && (block == placedBlock || placedBlock.isReplaceable(world, worldX, worldY, worldZ))) {
+            // The server's slot update for a tile would undo another item placed from the same slot in this pass.
+            return this.littleTiles.place(interaction, this.schematic.getTileEntity(x, y, z), worldX, worldY, worldZ);
         }
 
         final boolean carpenterBlock = Mods.CARPENTERS_BLOCKS && CarpentersBlocksSupport.isCoverable(block);

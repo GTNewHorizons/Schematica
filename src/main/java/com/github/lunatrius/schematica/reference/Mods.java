@@ -13,6 +13,10 @@ public final class Mods {
     // FMP integration is compiled against the 2.0.1 Java API, so older versions count as absent.
     public static final VersionRange FORGE_MULTIPART_VERSIONS = VersionParser.parseRange("[2.0.1,)");
 
+    public static final String LITTLE_TILES_ID = "littletiles";
+    // The oldest version whose placement classes the integration is compiled against.
+    public static final VersionRange LITTLE_TILES_VERSIONS = VersionParser.parseRange("[1.6.67,)");
+
     public static final boolean ARCHITECTURE_CRAFT = Loader.isModLoaded("ArchitectureCraft");
     public static final boolean CARPENTERS_BLOCKS = Loader.isModLoaded("CarpentersBlocks");
     public static final boolean COOKING_FOR_BLOCKHEADS = Loader.isModLoaded(COOKING_FOR_BLOCKHEADS_ID);
@@ -20,6 +24,7 @@ public final class Mods {
     public static final boolean FORGE_MULTIPART = isLoaded(FORGE_MULTIPART_ID, FORGE_MULTIPART_VERSIONS);
     public static final boolean FORGE_MICROBLOCK = FORGE_MULTIPART && Loader.isModLoaded("ForgeMicroblock");
     public static final boolean GTNH = Loader.isModLoaded("dreamcraft");
+    public static final boolean LITTLE_TILES = isLoaded(LITTLE_TILES_ID, LITTLE_TILES_VERSIONS);
     public static final boolean LOTR = Loader.isModLoaded("lotr");
     public static final boolean POSTEA = Loader.isModLoaded("postea");
 

@@ -20,6 +20,7 @@ import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.compat.CookingForBlockheadsSupport;
 import com.github.lunatrius.schematica.client.compat.EnderIOSlabSupport;
+import com.github.lunatrius.schematica.client.compat.LittleTilesSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
 import com.github.lunatrius.schematica.reference.Mods;
@@ -56,6 +57,13 @@ public class BlockList {
                             world.getTileEntity(x, y, z),
                             mcWorld.getTileEntity(wx, wy, wz),
                             (stack, placed) -> addMaterial(blockList, stack, stack.stackSize, placed))) {
+                        continue;
+                    }
+                    if (Mods.LITTLE_TILES && LittleTilesSupport.isTileBlock(block)) {
+                        LittleTilesSupport.addMaterials(
+                            world.getTileEntity(x, y, z),
+                            mcWorld.getTileEntity(wx, wy, wz),
+                            (stack, placed) -> addMaterial(blockList, stack, 1, placed));
                         continue;
                     }
                     final Block mcBlock = mcWorld.getBlock(wx, wy, wz);

@@ -61,7 +61,9 @@ public class CommandSchematicaSave extends CommandSchematicaBase {
             Math.abs((long) to.x - from.x) + 1,
             Math.abs((long) to.y - from.y) + 1,
             Math.abs((long) to.z - from.z) + 1);
-        if (!isSupportedSize || !FileFilterSchematic.isValidFileName(name)
+        // saveSchematic reads "icon;name" and uses only the second part as the file name
+        final String[] parts = filename.split(";");
+        if (!isSupportedSize || !FileFilterSchematic.isValidFileName(parts.length == 2 ? parts[1] : filename)
             || QueueTickHandler.INSTANCE.isSaving(player)) {
             throw new CommandException(Names.Command.Save.Message.SAVE_FAILED, name);
         }

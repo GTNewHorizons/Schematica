@@ -6,6 +6,7 @@ import net.minecraft.util.ChatComponentTranslation;
 
 import com.github.lunatrius.schematica.api.ISchematic;
 import com.github.lunatrius.schematica.handler.DownloadHandler;
+import com.github.lunatrius.schematica.network.transfer.SchematicTransfer;
 import com.github.lunatrius.schematica.reference.Names;
 import com.github.lunatrius.schematica.world.storage.Schematic;
 
@@ -70,6 +71,11 @@ public class MessageDownloadBegin implements IMessage, IMessageHandler<MessageDo
                     .printChatMessageWithOptionalDeletion(
                         new ChatComponentTranslation(messageKey),
                         messageKey.hashCode()));
+            return null;
+        }
+
+        if (!SchematicTransfer.isSupportedSize(message.width, message.height, message.length)) {
+            DownloadHandler.INSTANCE.schematic = null;
             return null;
         }
 

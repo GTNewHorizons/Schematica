@@ -24,6 +24,7 @@ import com.github.lunatrius.core.util.vector.Vector3d;
 import com.github.lunatrius.core.util.vector.Vector3f;
 import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
+import com.github.lunatrius.schematica.client.compat.LittleTilesSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
 import com.github.lunatrius.schematica.client.renderer.shader.ShaderProgram;
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
@@ -317,6 +318,18 @@ public class RendererSchematicChunk {
                                     z,
                                     renderPass);
                             }
+                            if (renderPass < 2 && Mods.LITTLE_TILES
+                                && block == mcBlock
+                                && LittleTilesSupport.isTileBlock(block)) {
+                                LittleTilesSupport.renderMissingTiles(
+                                    this.schematic,
+                                    mcWorld.getTileEntity(wx, wy, wz),
+                                    block,
+                                    x,
+                                    y,
+                                    z,
+                                    renderBlocks);
+                            }
                             if (ConfigurationHandler.highlight && renderPass == 2) {
                                 if (isAirBlock && ConfigurationHandler.highlightAir) {
                                     zero.set(x, y, z);
@@ -350,6 +363,13 @@ public class RendererSchematicChunk {
                                     if (ConfigurationHandler.drawLines) {
                                         RenderHelper.drawCuboidOutline(zero, size, sides, 1.0f, 0.0f, 0.0f, 0.25f);
                                     }
+                                } else if (Mods.LITTLE_TILES && LittleTilesSupport.isTileBlock(block)) {
+                                    highlightTiles(
+                                        this.schematic.getTileEntity(x, y, z),
+                                        mcWorld.getTileEntity(wx, wy, wz),
+                                        x,
+                                        y,
+                                        z);
                                 } else if (!matchesBlockState(block, mcWorld, x, y, z, wx, wy, wz)) {
                                     zero.set(x, y, z);
                                     size.set(x + 1, y + 1, z + 1);
@@ -387,6 +407,28 @@ public class RendererSchematicChunk {
         Tessellator.instance.draw();
 
         this.minecraft.gameSettings.ambientOcclusion = ambientOcclusion;
+    }
+
+    private static void highlightTiles(TileEntity schematic, TileEntity placed, int x, int y, int z) {
+        for (AxisAlignedBB missing : LittleTilesSupport.getUnmatchedBoxes(schematic, placed)) {
+            highlightBox(missing, x, y, z, 0.75f, 0.35f, 0.0f);
+        }
+        if (ConfigurationHandler.highlightAir) {
+            for (AxisAlignedBB extra : LittleTilesSupport.getUnmatchedBoxes(placed, schematic)) {
+                highlightBox(extra, x, y, z, 0.75f, 0.0f, 0.75f);
+            }
+        }
+    }
+
+    private static void highlightBox(AxisAlignedBB box, int x, int y, int z, float red, float green, float blue) {
+        final Vector3f from = new Vector3f((float) (x + box.minX), (float) (y + box.minY), (float) (z + box.minZ));
+        final Vector3f to = new Vector3f((float) (x + box.maxX), (float) (y + box.maxY), (float) (z + box.maxZ));
+        if (ConfigurationHandler.drawQuads) {
+            RenderHelper.drawCuboidSurface(from, to, RenderHelper.QUAD_ALL, red, green, blue, 0.25f);
+        }
+        if (ConfigurationHandler.drawLines) {
+            RenderHelper.drawCuboidOutline(from, to, RenderHelper.LINE_ALL, red, green, blue, 0.25f);
+        }
     }
 
     private boolean matchesBlockState(Block block, World world, int x, int y, int z, int wx, int wy, int wz) {

@@ -59,6 +59,15 @@ public final class CarpentersBlocksSupport {
         return block instanceof BlockCoverable;
     }
 
+    // CarpentersPrinter places these directly, without the ordinary block-stock selection.
+    public static boolean usesSpecialPlacement(Block block) {
+        return isGarageDoor(block) || isStairs(block)
+            || isSlope(block)
+            || isCollapsible(block)
+            || block instanceof BlockCarpentersLadder
+            || block instanceof BlockCarpentersTorch;
+    }
+
     public static boolean isStairs(Block block) {
         return block instanceof BlockCarpentersStairs;
     }

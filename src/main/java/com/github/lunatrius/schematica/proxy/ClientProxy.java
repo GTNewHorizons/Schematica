@@ -63,6 +63,7 @@ public class ClientProxy extends CommonProxy {
     private static final Minecraft MINECRAFT = Minecraft.getMinecraft();
     public static boolean isRenderingGuide = false;
     public static boolean isPendingReset = false;
+    public static boolean serverAllowsAE2;
     public static ForgeDirection orientation = ForgeDirection.UNKNOWN;
     public static int rotationRender = 0;
     public static SchematicWorld schematic = null;
@@ -307,7 +308,8 @@ public class ClientProxy extends CommonProxy {
         super.preInit(event);
 
         final Property[] sliders = { ConfigurationHandler.propAlpha, ConfigurationHandler.propBlockDelta,
-            ConfigurationHandler.propPlaceDelay, ConfigurationHandler.propTimeout };
+            ConfigurationHandler.propPlaceDelay, ConfigurationHandler.propTimeout,
+            ConfigurationHandler.propAE2BatchSize };
         for (Property prop : sliders) {
             prop.setConfigEntryClass(GuiConfigEntries.NumberSliderEntry.class);
         }
@@ -373,6 +375,8 @@ public class ClientProxy extends CommonProxy {
     @Override
     public void resetSettings() {
         super.resetSettings();
+        serverAllowsAE2 = false;
+        SchematicPrinter.INSTANCE.materialRequestComplete(false);
         DownloadHandler.INSTANCE.serverProtocolVersion = 0;
         DownloadHandler.INSTANCE.schematic = null;
 

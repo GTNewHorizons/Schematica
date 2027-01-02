@@ -32,6 +32,8 @@ schematica.gui.materialname=Material
 schematica.gui.materialamount=Amount
 schematica.gui.materialrequired=Required
 schematica.gui.materialavailable=Available
+schematica.gui.materialstock=Carried: %d  AE2: %s
+schematica.gui.ae2unavailable=Unavailable
 schematica.gui.materialmanualoption=Manual option: %d
 schematica.gui.materialdump=Save to file
 schematica.gui.printer=Printer
@@ -71,6 +73,10 @@ schematica.config.drawLines=Draw Lines
 schematica.config.drawLines.tooltip=Draw outlines.
 
 # gui - config - printer
+schematica.config.useAE2=Use AE2
+schematica.config.useAE2.tooltip=Use a linked AE2 wireless terminal for missing printer blocks and Materials counts.
+schematica.config.ae2BatchSize=AE2 Batch Size
+schematica.config.ae2BatchSize.tooltip=Maximum number of identical missing blocks to pull per wireless request. Unused blocks stay in your inventory.
 schematica.config.placeDelay=Placement Delay
 schematica.config.placeDelay.tooltip=Delay between placement attempts (in ticks).
 schematica.config.timeout=Timeout
@@ -117,6 +123,8 @@ Schematica.chat.saveCoordinatesFail=Failed to save coordinates
 # gui - config - server
 schematica.config.printerEnabled=Allow Printer
 schematica.config.printerEnabled.tooltip=Allow players to use the printer.
+schematica.config.allowAE2=Allow AE2
+schematica.config.allowAE2.tooltip=Allow authorized wireless terminal access for the printer and Materials screen.
 schematica.config.saveEnabled=Allow Saving
 schematica.config.saveEnabled.tooltip=Allow players to save schematics.
 schematica.config.loadEnabled=Allow Loading

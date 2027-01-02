@@ -22,6 +22,7 @@ import com.github.lunatrius.schematica.client.compat.CookingForBlockheadsSupport
 import com.github.lunatrius.schematica.client.compat.EnderIOSlabSupport;
 import com.github.lunatrius.schematica.client.compat.MicroblockSupport;
 import com.github.lunatrius.schematica.client.world.SchematicWorld;
+import com.github.lunatrius.schematica.handler.MaterialSource;
 import com.github.lunatrius.schematica.reference.Mods;
 import com.github.lunatrius.schematica.reference.Reference;
 
@@ -123,7 +124,15 @@ public class BlockList {
             }
         }
 
+        refreshInventory(blockList, player);
+        return blockList;
+    }
+
+    public static void refreshInventory(List<WrappedItemStack> blockList, EntityPlayer player) {
         for (WrappedItemStack row : blockList) {
+            row.inventory = 0;
+            row.looseStock = 0;
+            row.manualSubstitutes = 0;
             if (player.capabilities.isCreativeMode) {
                 row.inventory = -1;
             } else if (!BlockToItemStack.isPlayerHead(row.itemStack)) {
@@ -142,7 +151,6 @@ public class BlockList {
                 addKitchenDyeSubstitutes(blockList, player.inventory.mainInventory);
             }
         }
-        return blockList;
     }
 
     public static int getPlayerHeadStockRevision() {
@@ -199,7 +207,7 @@ public class BlockList {
         }
     }
 
-    private void addLooseBlockStock(List<WrappedItemStack> materials, ItemStack[] inventory) {
+    private static void addLooseBlockStock(List<WrappedItemStack> materials, ItemStack[] inventory) {
         for (WrappedItemStack row : materials) {
             if (row.pickedBlocksNeeded == 0 || !(row.itemStack.getItem() instanceof ItemBlock)) {
                 continue;
@@ -219,7 +227,8 @@ public class BlockList {
                     available -= Math.min(material.inventory, material.total - material.placed);
                 }
             }
-            row.inventory += Math.min(Math.max(available, 0), row.pickedBlocksNeeded);
+            row.looseStock = Math.min(Math.max(available, 0), row.pickedBlocksNeeded);
+            row.inventory += row.looseStock;
         }
     }
 
@@ -227,7 +236,7 @@ public class BlockList {
         return BlockToItemStack.matchesBlockStock(candidate, target) && !BlockToItemStack.matches(candidate, target);
     }
 
-    private void addKitchenDyeSubstitutes(List<WrappedItemStack> materials, ItemStack[] inventory) {
+    private static void addKitchenDyeSubstitutes(List<WrappedItemStack> materials, ItemStack[] inventory) {
         for (WrappedItemStack dye : materials) {
             if (dye.kitchenDyesNeeded == 0) {
                 continue;
@@ -279,9 +288,11 @@ public class BlockList {
         public int placed;
         public int total;
         public int inventory;
+        public int wireless = -1;
         private int manualSubstitutes;
         private int kitchenDyesNeeded;
         private int pickedBlocksNeeded;
+        private int looseStock;
 
         public WrappedItemStack(final ItemStack itemStack) {
             this(itemStack, 0, 0);
@@ -291,6 +302,7 @@ public class BlockList {
             this.itemStack = itemStack;
             this.placed = placed;
             this.total = total;
+            this.pickedBlocksNeeded = total - placed;
         }
 
         public String getItemStackDisplayName() {
@@ -348,8 +360,24 @@ public class BlockList {
                 getFormattedStackAmount(itemStack, this.total));
         }
 
+        public int wirelessKey() {
+            if (pickedBlocksNeeded == 0 && total > placed) return -1;
+            if (Mods.CARPENTERS_BLOCKS
+                && CarpentersBlocksSupport.usesSpecialPlacement(Block.getBlockFromItem(itemStack.getItem()))) return -1;
+            if (Mods.ARCHITECTURE_CRAFT && ArchitectureCraftSupport.isShapeItem(itemStack)) return -1;
+            return MaterialSource.key(itemStack);
+        }
+
+        public int missing() {
+            if (inventory == -1) return 0;
+            // Covers and other attachments can share a row with building blocks. Only ordinary
+            // placements can use loose carried stock or a wireless withdrawal, never both for one cell.
+            int usable = Math.min(pickedBlocksNeeded - looseStock, Math.max(0, wireless));
+            return Math.max(0, total - placed - inventory - usable);
+        }
+
         public String getFormattedAmountRequired(final String reqstr, final String avastr) {
-            final int need = this.total - this.inventory - this.placed;
+            final int need = missing();
             if (this.inventory != -1 && need > 0) {
                 return String.format("\u00a7c%s:%s", reqstr, getFormattedStackAmount(itemStack, need));
             } else {

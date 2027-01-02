@@ -66,6 +66,10 @@ public final class Names {
 
         public static final String PRINTER_ENABLED = "printerEnabled";
         public static final String PRINTER_ENABLED_DESC = "Allow players to use the printer.";
+        public static final String PLACEMENT_RADIUS = "placementRadius";
+        public static final String PLACEMENT_RADIUS_DESC = "3 keeps vanilla printer reach. Larger values let the printer place blocks within this cube radius. Anti-cheat plugins may flag or punish players for these distant placements, so test yours before raising this.";
+        public static final String PLACEMENTS_PER_TICK = "placementsPerTick";
+        public static final String PLACEMENTS_PER_TICK_DESC = "Most blocks each player can place beyond normal reach per server tick.";
         public static final String SAVE_ENABLED = "saveEnabled";
         public static final String SAVE_ENABLED_DESC = "Allow players to save schematics.";
         public static final String LOAD_ENABLED = "loadEnabled";

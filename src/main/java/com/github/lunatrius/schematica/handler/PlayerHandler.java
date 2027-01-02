@@ -5,6 +5,7 @@ import net.minecraft.entity.player.EntityPlayerMP;
 import com.github.lunatrius.schematica.network.PacketHandler;
 import com.github.lunatrius.schematica.network.message.MessageCapabilities;
 import com.github.lunatrius.schematica.reference.Reference;
+import com.github.lunatrius.schematica.util.PlacementCube;
 
 import cpw.mods.fml.common.eventhandler.SubscribeEvent;
 import cpw.mods.fml.common.gameevent.PlayerEvent;
@@ -17,14 +18,18 @@ public class PlayerHandler {
 
     @SubscribeEvent
     public void onPlayerLoggedIn(PlayerEvent.PlayerLoggedInEvent event) {
-        if (event.player instanceof EntityPlayerMP) {
+        if (event.player instanceof EntityPlayerMP player) {
+            if (!player.mcServer.isDedicatedServer() && !PlacementCube.enabled(ConfigurationHandler.placementRadius))
+                return;
             try {
                 PacketHandler.INSTANCE.sendTo(
                     new MessageCapabilities(
                         ConfigurationHandler.printerEnabled,
                         ConfigurationHandler.saveEnabled,
-                        ConfigurationHandler.loadEnabled),
-                    (EntityPlayerMP) event.player);
+                        ConfigurationHandler.loadEnabled).withPlacementLimits(
+                            ConfigurationHandler.placementRadius,
+                            ConfigurationHandler.placementsPerTick),
+                    player);
             } catch (Exception ex) {
                 Reference.logger.error("Failed to send capabilities!", ex);
             }

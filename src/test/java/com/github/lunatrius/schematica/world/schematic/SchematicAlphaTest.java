@@ -43,6 +43,7 @@ import com.github.lunatrius.schematica.nbt.NBTHelper;
 import com.github.lunatrius.schematica.network.message.MessageCapabilities;
 import com.github.lunatrius.schematica.network.message.MessageDownloadBegin;
 import com.github.lunatrius.schematica.network.message.MessageDownloadChunk;
+import com.github.lunatrius.schematica.network.message.PlacementFixture;
 import com.github.lunatrius.schematica.proxy.ServerProxy;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Names;
@@ -80,6 +81,11 @@ public class SchematicAlphaTest {
         runFixture("legacyChunkAfterBeginTimeout");
     }
 
+    @Test
+    public void extendedPlacementUsesForgeAndServerStock() throws Exception {
+        runFixture("extendedPlacement");
+    }
+
     private void runFixture(String name) throws Exception {
         // Forge's registry expects to be loaded by LaunchWrapper, including when no game is running.
         final String[] entries = System.getProperty("java.class.path")
@@ -92,6 +98,9 @@ public class SchematicAlphaTest {
         final LaunchClassLoader previous = Launch.classLoader;
         try (LaunchClassLoader loader = new LaunchClassLoader(classpath)) {
             Launch.classLoader = loader;
+            if (name.equals("extendedPlacement")) {
+                loader.registerTransformer("cpw.mods.fml.common.asm.transformers.EventSubscriptionTransformer");
+            }
             loader.loadClass(Fixture.class.getName())
                 .getMethod(name, File.class)
                 .invoke(null, this.temp.getRoot());
@@ -116,6 +125,11 @@ public class SchematicAlphaTest {
                     return gameDir;
                 }
             };
+        }
+
+        public static void extendedPlacement(File gameDir) throws Exception {
+            bootstrap(gameDir);
+            PlacementFixture.run();
         }
 
         public static void skullOwners(File gameDir) throws ReflectiveOperationException {

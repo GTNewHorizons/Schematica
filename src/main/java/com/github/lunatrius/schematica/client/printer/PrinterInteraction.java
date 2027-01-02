@@ -10,6 +10,7 @@ import net.minecraft.client.entity.EntityClientPlayerMP;
 import net.minecraft.client.multiplayer.PlayerControllerMP;
 import net.minecraft.entity.player.InventoryPlayer;
 import net.minecraft.init.Items;
+import net.minecraft.item.ItemBlock;
 import net.minecraft.item.ItemBucket;
 import net.minecraft.item.ItemStack;
 import net.minecraft.item.ItemSword;
@@ -19,8 +20,10 @@ import net.minecraft.network.play.client.C08PacketPlayerBlockPlacement;
 import net.minecraft.network.play.client.C0BPacketEntityAction;
 import net.minecraft.util.Vec3;
 import net.minecraft.world.World;
+import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.common.util.ForgeDirection;
 import net.minecraftforge.event.ForgeEventFactory;
+import net.minecraftforge.event.entity.player.PlayerDestroyItemEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent.Action;
 import net.minecraftforge.fluids.BlockFluidBase;
@@ -30,9 +33,12 @@ import com.github.lunatrius.schematica.client.compat.ArchitectureCraftSupport;
 import com.github.lunatrius.schematica.client.compat.CarpentersBlocksSupport;
 import com.github.lunatrius.schematica.client.util.BlockToItemStack;
 import com.github.lunatrius.schematica.handler.ConfigurationHandler;
+import com.github.lunatrius.schematica.network.PacketHandler;
+import com.github.lunatrius.schematica.network.message.MessagePlaceBlock;
 import com.github.lunatrius.schematica.proxy.ClientProxy;
 import com.github.lunatrius.schematica.reference.Constants;
 import com.github.lunatrius.schematica.reference.Mods;
+import com.github.lunatrius.schematica.util.PlacementCube;
 
 import cpw.mods.fml.common.eventhandler.Event.Result;
 
@@ -43,11 +49,26 @@ final class PrinterInteraction {
     private final PlayerControllerMP controller;
     private final InventoryPlayer inventory;
 
-    PrinterInteraction(World world, EntityClientPlayerMP player, PlayerControllerMP controller) {
+    private final PlacementScan scan;
+    private final int radius;
+
+    PrinterInteraction(World world, EntityClientPlayerMP player, PlayerControllerMP controller, PlacementScan scan,
+        int radius) {
         this.world = world;
         this.player = player;
         this.controller = controller;
         this.inventory = player.inventory;
+        this.scan = scan;
+        this.radius = radius;
+    }
+
+    /** Whether a click has to go through Schematica. Always false when the server doesn't offer a larger radius. */
+    boolean isBeyondReach(int x, int y, int z) {
+        return PlacementCube.enabled(this.radius) && PlacementCube.beyondNormalReach(this.player, x, y, z);
+    }
+
+    private boolean canClick(int x, int y, int z) {
+        return !isBeyondReach(x, y, z) || PlacementCube.contains(this.player, this.radius, x, y, z);
     }
 
     double blockReach() {
@@ -129,7 +150,8 @@ final class PrinterInteraction {
     }
 
     private boolean swapIntoHotbar(int sourceSlot) {
-        if (this.player.openContainer != this.player.inventoryContainer
+        // A late slot update for a distant click would overwrite a stack swapped in after it.
+        if (this.scan.waiting() || this.player.openContainer != this.player.inventoryContainer
             || ConfigurationHandler.swapSlotsQueue.isEmpty()) {
             return false;
         }
@@ -160,7 +182,8 @@ final class PrinterInteraction {
             final Block block = this.world.getBlock(sx, sy, sz);
             if (block != null && !block.isAir(this.world, sx, sy, sz)
                 && !(block instanceof BlockFluidBase)
-                && !block.isReplaceable(this.world, sx, sy, sz)) {
+                && !block.isReplaceable(this.world, sx, sy, sz)
+                && canClick(sx, sy, sz)) {
                 supports.add(side);
             }
         }
@@ -177,6 +200,9 @@ final class PrinterInteraction {
     }
 
     boolean useBlock(ItemStack held, int x, int y, int z, int side, Vec3 hit) {
+        if (isBeyondReach(x, y, z)) {
+            return useDistantBlock(held, x, y, z, side, hit);
+        }
         if (prepareBlockUse(held, x, y, z, side) == null) {
             return false;
         }
@@ -187,21 +213,76 @@ final class PrinterInteraction {
         return success;
     }
 
+    /** PlayerControllerMP.onPlayerRightClick without activation, sending the click through Schematica. */
+    private boolean useDistantBlock(ItemStack held, int x, int y, int z, int side, Vec3 hit) {
+        this.scan.attempt();
+        if (!canUseDistantBlock(held, x, y, z) || prepareBlockUse(held, x, y, z, side) == null) {
+            return false;
+        }
+        final float hitX = (float) (hit.xCoord - x), hitY = (float) (hit.yCoord - y), hitZ = (float) (hit.zCoord - z);
+        if (held.getItem()
+            .onItemUseFirst(held, this.player, this.world, x, y, z, side, hitX, hitY, hitZ)) {
+            return true;
+        }
+        if (held.getItem() instanceof ItemBlock item
+            && !item.func_150936_a(this.world, x, y, z, side, this.player, held)) {
+            return false;
+        }
+        sendDistantClick(new C08PacketPlayerBlockPlacement(x, y, z, side, held, hitX, hitY, hitZ));
+        final int damage = held.getItemDamage(), size = held.stackSize;
+        final boolean placed = held.tryPlaceItemIntoWorld(this.player, this.world, x, y, z, side, hitX, hitY, hitZ);
+        if (this.controller.isInCreativeMode()) {
+            held.setItemDamage(damage);
+            held.stackSize = size;
+        } else if (placed && held.stackSize <= 0) {
+            MinecraftForge.EVENT_BUS.post(new PlayerDestroyItemEvent(this.player, held));
+        }
+        if (placed) {
+            this.player.swingItem();
+        }
+        return placed;
+    }
+
+    /** Matches the server's rules: no tools, and nothing that would activate the clicked block. */
+    private boolean canUseDistantBlock(ItemStack held, int x, int y, int z) {
+        return held != null && !held.isItemStackDamageable()
+            && (this.world.getBlock(x, y, z)
+                .isReplaceable(this.world, x, y, z)
+                || (this.player.isSneaking() && !held.getItem()
+                    .doesSneakBypassUse(this.world, x, y, z, this.player)));
+    }
+
+    private void sendDistantClick(C08PacketPlayerBlockPlacement click) {
+        PacketHandler.INSTANCE.sendToServer(new MessagePlaceBlock(this.player.dimension, click));
+        this.scan.sent();
+    }
+
     boolean useBlockOnServer(ItemStack held, int x, int y, int z, int side, Vec3 hit) {
+        final boolean distant = isBeyondReach(x, y, z);
+        if (distant) {
+            this.scan.attempt();
+            if (!canUseDistantBlock(held, x, y, z)) {
+                return false;
+            }
+        }
         final PlayerInteractEvent event = prepareBlockUse(held, x, y, z, side);
         if (event == null || event.useItem == Result.DENY) {
             return false;
         }
-        this.player.sendQueue.addToSendQueue(
-            new C08PacketPlayerBlockPlacement(
-                x,
-                y,
-                z,
-                side,
-                held,
-                (float) (hit.xCoord - x),
-                (float) (hit.yCoord - y),
-                (float) (hit.zCoord - z)));
+        final C08PacketPlayerBlockPlacement click = new C08PacketPlayerBlockPlacement(
+            x,
+            y,
+            z,
+            side,
+            held,
+            (float) (hit.xCoord - x),
+            (float) (hit.yCoord - y),
+            (float) (hit.zCoord - z));
+        if (distant) {
+            sendDistantClick(click);
+        } else {
+            this.player.sendQueue.addToSendQueue(click);
+        }
         this.player.swingItem();
         return true;
     }

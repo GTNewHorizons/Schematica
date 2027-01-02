@@ -44,7 +44,7 @@ public class TickHandler {
             if (this.minecraft.thePlayer != null && schematic != null && schematic.isRendering) {
                 this.minecraft.mcProfiler.startSection("printer");
                 SchematicPrinter printer = SchematicPrinter.INSTANCE;
-                if (printer.isEnabled() && printer.isPrinting() && this.ticks-- < 0) {
+                if (printer.isEnabled() && printer.isPrinting() && this.ticks-- < 0 && !printer.isWaitingForServer()) {
                     this.ticks = ConfigurationHandler.placeDelay;
 
                     printer.print();
